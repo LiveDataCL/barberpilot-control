@@ -3421,6 +3421,7 @@ function tvRestaurarUI(e){
 function tvPintar(){
   var lista=document.getElementById('tvLista'), estado=document.getElementById('tvEstado');
   var firma=tvFirma(_tvDatos);
+  _tvDatos.forEach(function(d){ if(!_tvAplicando[d.id]&&!_tvPasoDeferido[d.id]&&!_tvPasoPend[d.id]&&!_tvPasoTimer[d.id]) delete _tvValorServidor[d.id]; });
   if(!_tvDatos.length){
     lista.textContent=''; _tvRefs={}; _tvFirmaPrev=firma;
     var v=document.createElement('p'); v.className='muted'; v.textContent='Todavía no hay TV registradas.'; lista.appendChild(v);
@@ -3632,14 +3633,14 @@ function tvBloqueEncuadre(d){
   function paso(lbl,campoNombre,delta){
     var b=document.createElement('button'); b.type='button'; b.textContent=lbl;
     b.style.cssText='min-height:44px;padding:0 12px;font-size:1rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
-    b.onclick=function(){ tvPaso(d.id,campoNombre,delta); };
+    b.onclick=function(){ tvPasoAplicar(d.id,campoNombre,delta,prefEf); };
     pasos.appendChild(b);
   }
   paso('Acercar 5 %','zoom',5); paso('Alejar 5 %','zoom',-5);
   paso('← 2','x',-2); paso('→ 2','x',2); paso('↑ 2','y',-2); paso('↓ 2','y',2);
   var reset=document.createElement('button'); reset.type='button'; reset.textContent='Restablecer';
   reset.style.cssText=pasos.firstChild.style.cssText;
-  reset.onclick=function(){ tvEscribirCampos(d.id,100,0,0); };
+  reset.onclick=function(){ tvRestablecerEncuadre(d.id,prefEf); };
   pasos.appendChild(reset);
   box.appendChild(pasos);
   // Guardar para sitio / sección: usa los valores validados de los campos.
@@ -3671,14 +3672,68 @@ function tvLeerEncuadre(id){
   if(ys===''||!Number.isInteger(y)||y<-100||y>100) return {error:'Y: escribe un número entero de −100 a 100.'};
   return {zoom:zp/100, x:x, y:y};
 }
-function tvPaso(id,campo,delta){
+// Pasos finos (±5 % / ±2): aplican al TV con un retardo de 400 ms; los clics seguidos forman UN solo envío.
+// Cambian solo su eje; los otros dos parten del encuadre YA aplicado, así un valor escrito y no aplicado no se envía.
+// En el límite del rango no envían nada y muestran el aviso.
+var _tvPasoTimer={};       // id → temporizador del envío diferido
+var _tvPasoPend={};        // id → {prefijo, ejes:{zoom:true,x:true,y:true}} pendientes de enviar
+var _tvPasoDeferido={};    // id → true si hubo pasos mientras un envío estaba en curso
+var _tvValorServidor={};   // id → {zoom,x,y} último encuadre aplicado con éxito (hasta el siguiente refresco de datos)
+function tvBaseEncuadre(id){
+  if(_tvValorServidor[id]) return _tvValorServidor[id];
+  var dd=_tvDatos.filter(function(x){ return x.id===id; })[0];
+  var ez=(dd&&dd.sala_efectivo&&dd.sala_efectivo.encuadre)||{zoom:1,x:0,y:0};
+  return {zoom:ez.zoom,x:ez.x,y:ez.y};
+}
+function tvRangoCampo(campo){ return campo==='zoom'?{min:50,max:300,nombre:'Zoom'}:{min:-100,max:100,nombre:campo.toUpperCase()}; }
+function tvPasoAplicar(id,campo,delta,prefijo){
   var el=document.querySelector('[data-tvkeep="'+campo+'-'+id+'"]'); if(!el) return;
   var n=Number(el.value);
   if(!Number.isInteger(n)){ tvMensaje('Escribe primero un número entero.'); return; }
-  var min=campo==='zoom'?50:-100, max=campo==='zoom'?300:100;
-  var nuevo=n+delta;
-  if(nuevo<min||nuevo>max){ tvMensaje((campo==='zoom'?'Zoom':campo.toUpperCase())+' ya está en el límite ('+(nuevo<min?min:max)+').'); return; }
-  el.value=String(nuevo); el.setAttribute('data-dirty','1'); tvMensaje('');
+  var r=tvRangoCampo(campo), nuevo=n+delta;
+  if(nuevo<r.min||nuevo>r.max){ tvMensaje(r.nombre+' ya está en el límite ('+(nuevo<r.min?r.min:r.max)+(campo==='zoom'?' %':'')+'). No se envió nada.'); return; }
+  el.value=String(nuevo); el.setAttribute('data-dirty','1');
+  var p=_tvPasoPend[id]||(_tvPasoPend[id]={prefijo:prefijo,ejes:{}});
+  p.prefijo=prefijo; p.ejes[campo]=true;
+  clearTimeout(_tvPasoTimer[id]);
+  _tvPasoTimer[id]=setTimeout(function(){ tvDispararPaso(id); },400);
+  tvMensaje('');
+}
+function tvDispararPaso(id){
+  delete _tvPasoTimer[id];
+  var p=_tvPasoPend[id]; if(!p) return;
+  if(_tvAplicando[id]){ _tvPasoDeferido[id]=true; return; }
+  delete _tvPasoPend[id];
+  var base=tvBaseEncuadre(id), payload={zoom:base.zoom,x:base.x,y:base.y};
+  var lista=document.getElementById('tvLista');
+  for(var campo in p.ejes){
+    var el=lista.querySelector('[data-tvkeep="'+campo+'-'+id+'"]');
+    var v=Number(el?el.value:NaN);
+    var r=tvRangoCampo(campo);
+    if(!Number.isInteger(v)||v<r.min||v>r.max){ tvMensaje(r.nombre+': escribe un número entero de '+r.min+' a '+r.max+'.'); return; }
+    payload[campo]=(campo==='zoom')?v/100:v;
+  }
+  tvEnviarEncuadre(id,payload,p.prefijo);
+}
+// Envío de un encuadre: un solo envío a la vez; guarda el encuadre anterior para Deshacer si tiene éxito.
+function tvEnviarEncuadre(id,payload,prefijo){
+  if(_tvAplicando[id]) return false;
+  var antes=tvBaseEncuadre(id);
+  var entrada={zoom:antes.zoom,x:antes.x,y:antes.y,prefijo:prefijo};
+  _tvAplicando[id]=true; tvActualizarBotonesEncuadre(id);
+  tvEncuadre(id,payload,prefijo,function(ok){
+    _tvAplicando[id]=false; tvActualizarBotonesEncuadre(id);
+    if(ok){ var pila=_tvHistEnc[id]||(_tvHistEnc[id]=[]); pila.push(entrada); if(pila.length>20) pila.shift(); }
+    if(_tvPasoDeferido[id]){ delete _tvPasoDeferido[id]; tvDispararPaso(id); }
+  });
+  return true;
+}
+function tvRestablecerEncuadre(id,prefijo){
+  tvEscribirCampos(id,100,0,0);
+  var p=_tvPasoPend[id]||(_tvPasoPend[id]={prefijo:prefijo,ejes:{}});
+  p.prefijo=prefijo; p.ejes.zoom=true; p.ejes.x=true; p.ejes.y=true;
+  clearTimeout(_tvPasoTimer[id]);
+  _tvPasoTimer[id]=setTimeout(function(){ tvDispararPaso(id); },400);
 }
 function tvEscribirCampos(id,zp,x,y){
   [['zoom',zp],['x',x],['y',y]].forEach(function(p){
@@ -3690,20 +3745,16 @@ function tvGuardarCampos(id,prefijo){
   var r=tvLeerEncuadre(id); if(r.error){ tvMensaje(r.error); return; }
   tvEncuadre(id,{zoom:r.zoom,x:r.x,y:r.y},prefijo,null);
 }
+// Aplicar (botón o Enter): envía los tres campos, validados; nada se envía si alguno está fuera de rango.
 function tvAplicarEncuadre(id,prefijo){
   var r=tvLeerEncuadre(id); if(r.error){ tvMensaje(r.error); return; }
-  if(_tvAplicando[id]) return;
-  var dd=_tvDatos.filter(function(x){ return x.id===id; })[0];
-  var ef=(dd&&dd.sala_efectivo)||{encuadre:{zoom:1,x:0,y:0}};
-  var antes={zoom:ef.encuadre.zoom,x:ef.encuadre.x,y:ef.encuadre.y,prefijo:prefijo};
-  _tvAplicando[id]=true; tvActualizarBotonesEncuadre(id);
-  tvEncuadre(id,{zoom:r.zoom,x:r.x,y:r.y},prefijo,function(ok){
-    _tvAplicando[id]=false; tvActualizarBotonesEncuadre(id);
-    if(ok){ var pila=_tvHistEnc[id]||(_tvHistEnc[id]=[]); pila.push(antes); if(pila.length>20) pila.shift(); }
-  });
+  if(_tvAplicando[id]){ tvMensaje('Espera: hay un cambio en curso.'); return; }
+  clearTimeout(_tvPasoTimer[id]); delete _tvPasoPend[id];
+  tvEnviarEncuadre(id,{zoom:r.zoom,x:r.x,y:r.y},prefijo);
 }
 function tvDeshacerEncuadre(id){
   var pila=_tvHistEnc[id]||[]; if(!pila.length||_tvAplicando[id]) return;
+  clearTimeout(_tvPasoTimer[id]); delete _tvPasoPend[id]; delete _tvPasoDeferido[id];
   var prev=pila[pila.length-1];
   _tvAplicando[id]=true; tvActualizarBotonesEncuadre(id);
   tvEncuadre(id,{zoom:prev.zoom,x:prev.x,y:prev.y},prev.prefijo,function(ok){
@@ -3725,7 +3776,13 @@ function tvEncuadre(id,e,prefijo,cb){
     .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.mensaje||j.error||('HTTP '+r.status)); return j; }); })
     .then(function(){
       tvMensaje('Encuadre guardado: el TV lo aplica en unos segundos.');
-      ['zoom','x','y'].forEach(function(c){ var el=document.querySelector('[data-tvkeep="'+c+'-'+id+'"]'); if(el) el.removeAttribute('data-dirty'); });
+      _tvValorServidor[id]={zoom:z,x:x,y:y};
+      // solo se quita "editado" al campo que coincide con lo enviado; un valor escrito y no aplicado se conserva
+      var vals={zoom:Math.round(z*100),x:x,y:y};
+      ['zoom','x','y'].forEach(function(c){
+        var el=document.querySelector('[data-tvkeep="'+c+'-'+id+'"]');
+        if(el&&Number(el.value)===vals[c]) el.removeAttribute('data-dirty');
+      });
       if(cb) cb(true);
       tvCargar();
     })
