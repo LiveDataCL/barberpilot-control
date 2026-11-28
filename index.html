@@ -3306,7 +3306,7 @@ function aprobarTodos(){
 
 // ── TV del local (destinos del lanzador) — solo si BP_CONFIG.tv === true ──
 // El token de sesión sólo se usa para llamar al servidor; el servidor decide qué puede hacer cada rol.
-var TV_DESTINOS=[{k:'tablero',t:'Tablero',d:'Turnos en vivo'},{k:'reproductor',t:'Reproductor',d:'Playlist y anuncios'},{k:'sala',t:'Sala',d:'Fondo y promociones'},{k:'menu',t:'Menú',d:'Pantalla de inicio'}];
+var TV_DESTINOS=[{k:'tablero',t:'Tablero',d:'Turnos en vivo'},{k:'reproductor',t:'Reproductor',d:'Playlist y anuncios'},{k:'sala',t:'Sala',d:'Fondo y barberos'},{k:'menu',t:'Menú',d:'Pantalla de inicio'}];
 var TV_VISTAS={menu:'Menú',tablero:'Tablero',reproductor:'Reproductor',youtube:'YouTube',web:'Página web',sala:'Sala'};
 var TV_COMANDOS=[{op:'toggle',t:'Pausa / Reanudar'},{op:'seek_back',t:'−10 s'},{op:'seek_fwd',t:'+10 s'},{op:'vol_down',t:'Volumen −'},{op:'vol_up',t:'Volumen +'},{op:'nav_salir',t:'Salir del modo navegación'}];
 var _tvEnvioDraft={};   // the send box keeps its typed text across the 15 s refresh (cleared only after a successful send)
@@ -3342,22 +3342,6 @@ function tvDetectarEnvio(txt){
   if(/^https:\/\//i.test(s)) return 'Página web: se mostrará en la sala con el banner si la página lo permite; si no, se abre en el navegador de LG.';
   return 'Escribe un enlace de YouTube o una dirección https://';
 }
-function tvEnviar(id,url){
-  tvMensaje('Enviando…');
-  fetch(API_URL+'/api/tv/dispositivos/'+id+'/enviar',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+sesionToken()},body:JSON.stringify({url:url})})
-    .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,status:r.status,j:j}; }); })
-    .then(function(x){
-      if(x.ok) delete _tvEnvioDraft[id];
-      if(!x.ok){ tvMensaje((x.j&&x.j.mensaje)||('No se pudo enviar ('+(x.j&&x.j.error||x.status)+').')); return; }
-      var extra=x.j.motivo?' '+x.j.motivo+'.':'';
-      if(x.j.destino==='sala'){ tvMensaje('Enviado: se mostrará en la sala, con el banner de barberos.'+extra); tvCargar(); return; }
-      if(x.j.tipo==='youtube'){ tvMensaje('Enviado: este video no se puede mostrar en la sala; la TV lo abre en la app de YouTube de LG (fuera de la sala).'+extra); tvCargar(); return; }
-      tvMensaje('Enviado: esta página no se puede mostrar en la sala; la TV la abre en el navegador de LG (fuera de la sala).'+extra); tvCargar(); return;
-      tvMensaje(x.j.tipo==='youtube'?'Enviado: el TV mostrará el video'+(x.j.modo==='app'?' en la app de YouTube de LG.':' dentro del lanzador.')+extra:'Enviado: el TV mostrará la página'+(x.j.modo==='lgbrowser'?' en el navegador de LG.':' dentro del lanzador.')+extra);
-      tvCargar();
-    })
-    .catch(function(e){ tvMensaje('No se pudo enviar ('+e.message+').'); });
-}
 function tvVolverTablero(id){
   fetch(API_URL+'/api/tv/dispositivos/'+id+'/destino',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+sesionToken()},body:JSON.stringify({destino:'tablero'})})
     .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error||('HTTP '+r.status)); return j; }); })
@@ -3377,7 +3361,7 @@ function tvHistorial(id,contenedor){
         var cuando=new Date(r.at).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
         var quien=(r.quien||'—')+' ('+(r.rol||'—')+')';
         var texto;
-        if(r.evento==='cambio'&&r.de==='sala'&&r.a==='sala') texto='actualizó la sala (fondo y promociones)';
+        if(r.evento==='cambio'&&r.de==='sala'&&r.a==='sala') texto='actualizó la sala (fondo y barberos)';
         else if(r.evento==='comando') texto='control remoto: '+(TV_COMANDOS.filter(function(c){ return c.op===r.detalle; })[0]||{t:r.detalle}).t;
         else if(r.evento==='cambio') texto='cambió destino: '+(TV_VISTAS[r.de]||r.de||'—')+' → '+(TV_VISTAS[r.a]||r.a||'—');
         else texto=(r.resultado==='aceptado'?'envió':'intentó enviar (rechazado)')+' '+(r.detalle==='youtube'?'YouTube':'página web')+': '+(r.valor||'')+(r.motivo?' — '+r.motivo:'');
@@ -3387,167 +3371,365 @@ function tvHistorial(id,contenedor){
     })
     .catch(function(e){ contenedor.textContent='No se pudo cargar el historial ('+e.message+').'; });
 }
-function tvPintar(){
-  var foco=document.activeElement, fSel=null;
-  if(foco&&foco.getAttribute&&foco.getAttribute('data-tvinp')) fSel={id:foco.getAttribute('data-tvinp'),s:foco.selectionStart,e:foco.selectionEnd};
-  var lista=document.getElementById('tvLista'); lista.textContent='';
-  var estado=document.getElementById('tvEstado'); estado.textContent='';
-  if(!_tvDatos.length){ var v=document.createElement('p'); v.className='muted'; v.textContent='Todavía no hay TV registradas.'; lista.appendChild(v); return; }
-  _tvDatos.forEach(function(d){
-    var card=document.createElement('div'); card.className='card-p'; card.style.cssText='padding:18px 20px;margin-bottom:14px;';
-    var cab=document.createElement('div'); cab.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px;';
-    var h=document.createElement('div'); h.style.cssText='font-size:1.2rem;font-weight:700;'; h.textContent=d.nombre;
-    var volver=document.createElement('button'); volver.type='button'; volver.textContent='Volver al tablero';
-    volver.style.cssText='min-height:52px;padding:0 22px;font-size:1.1rem;border-radius:12px;border:2px solid var(--brand-primary,#0E3B2E);background:var(--brand-primary,#0E3B2E);color:#fff;cursor:pointer;';
-    volver.disabled=!!d.revocado_at||d.destino==='tablero';
-    volver.onclick=function(){ tvVolverTablero(d.id); };
-    cab.appendChild(h); cab.appendChild(volver); card.appendChild(cab);
-    var st=document.createElement('div'); st.style.cssText='font-size:1rem;margin-bottom:4px;';
-    var warn=document.createElement('div'); warn.style.cssText='font-size:0.95rem;margin-bottom:10px;';
-    if(d.en_linea){
-      st.textContent='TV en línea · mostrando '+tvEtiquetaContenido(d)+' · '+tvHace(d.last_seen_at);
-    } else {
-      st.textContent=d.last_seen_at?('sin conexión desde '+tvHora(d.last_seen_at)):'sin conexión (nunca ha reportado)';
-      st.style.color='#8a5a00';
-    }
-    if(d.last_status&&d.last_status.reproductor_ok===false){ warn.textContent='Reproductor no disponible: la TV muestra el Tablero.'; warn.style.color='#8a5a00'; }
-    if(d.last_status&&d.last_status.ultimo_error){ warn.textContent=(warn.textContent?warn.textContent+' ':'')+'Último aviso de la TV: '+d.last_status.ultimo_error; }
-    card.appendChild(st); card.appendChild(warn);
-    var botones=document.createElement('div'); botones.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;';
-    TV_DESTINOS.forEach(function(opt){
-      var b=document.createElement('button'); b.type='button';
-      var on=d.destino===opt.k;
-      b.style.cssText='min-height:64px;font-size:1.1rem;border-radius:12px;cursor:pointer;border:2px solid '+(on?'var(--brand-primary,#0E3B2E)':'#c9c3b6')+';background:'+(on?'var(--brand-primary,#0E3B2E)':'#fff')+';color:'+(on?'#fff':'#1a1916')+';';
-      b.textContent=opt.t; var sub=document.createElement('small'); sub.style.cssText='display:block;font-size:0.85rem;opacity:0.85;'; sub.textContent=opt.d; b.appendChild(sub);
-      b.disabled=!!d.revocado_at||on;
-      b.onclick=function(){ tvCambiar(d.id,opt.k,opt.t); };
-      botones.appendChild(b);
-    });
-    card.appendChild(botones);
-    if((d.destino==='youtube'||d.destino==='reproductor')&&!d.revocado_at&&(_tvRol==='admin'||_tvRol==='encargado')){
-      var ctl=document.createElement('div'); ctl.style.cssText='margin-top:14px;';
-      var lc=document.createElement('div'); lc.style.cssText='font-weight:600;margin-bottom:6px;'; lc.textContent='Control del video en la TV';
-      var fc=document.createElement('div'); fc.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;';
-      TV_COMANDOS.filter(function(c){ return c.op!=='nav_salir'; }).forEach(function(c){
-        var cb=document.createElement('button'); cb.type='button'; cb.textContent=c.t;
-        cb.style.cssText='min-height:52px;font-size:1rem;border-radius:12px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
-        cb.onclick=function(){ tvComando(d.id,c.op,c.t); };
-        fc.appendChild(cb);
-      });
-      ctl.appendChild(lc); ctl.appendChild(fc); card.appendChild(ctl);
-    }
-    if((_tvRol==='admin'||_tvRol==='encargado')&&!d.revocado_at&&d.destino==='sala'){
-      var ns=document.createElement('button'); ns.type='button'; ns.textContent='Salir del modo navegación';
-      ns.style.cssText='margin-top:12px;margin-right:8px;min-height:44px;padding:0 18px;font-size:1rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
-      ns.onclick=function(){ tvComando(d.id,'nav_salir','Salir del modo navegación'); };
-      card.appendChild(ns);
-    }
-    if((_tvRol==='admin'||_tvRol==='encargado')&&!d.revocado_at&&d.sala&&d.sala.fondo){
-      // The framing the TV uses now (the server resolves it: the site, or a section of it). Edits change THAT framing.
-      var ef=d.sala_efectivo||{encuadre:{zoom:1,x:0,y:0},encuadre_clave:null};
-      var ez=ef.encuadre||{zoom:1,x:0,y:0};
-      var clavEf=ef.encuadre_clave||'';
-      var prefEf=clavEf.indexOf('/')>=0?clavEf.slice(clavEf.indexOf('/')):'';
-      var sfz=d.sala.fondo, hostZ=sfz.tipo==='youtube'?'youtube.com':'';
-      if(sfz.tipo!=='youtube'){ try{ hostZ=new URL(sfz.url).hostname.replace(/^www\./,''); }catch(e){} }
-      var pct=Math.round(ez.zoom*100);
-      var encBox=document.createElement('div'); encBox.style.cssText='margin-top:14px;padding:10px;border:1px solid #e6e1d6;border-radius:10px;';
-      var encLab=document.createElement('div'); encLab.style.cssText='font-weight:600;margin-bottom:4px;';
-      encLab.textContent='Encuadre del fondo · zoom '+pct+' % · X '+(ez.x>0?'+':'')+ez.x+' · Y '+(ez.y>0?'+':'')+ez.y;
-      var encSub=document.createElement('div'); encSub.style.cssText='font-size:0.9rem;color:#5a5448;margin-bottom:8px;';
-      encSub.textContent=clavEf?('Guardado para: '+clavEf+(prefEf?'':' (todo el sitio)')):(hostZ?('Sin encuadre guardado: se usa 100 % para '+hostZ):'Sin encuadre guardado');
-      var encFila=document.createElement('div'); encFila.style.cssText='display:flex;gap:8px;flex-wrap:wrap;';
-      function enc(lbl,nz,nx,ny){
-        var eb=document.createElement('button'); eb.type='button'; eb.textContent=lbl;
-        eb.style.cssText='min-height:44px;padding:0 12px;font-size:1rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
-        eb.onclick=function(){ tvEncuadre(d.id,{zoom:nz,x:nx,y:ny},prefEf); };
-        encFila.appendChild(eb);
-      }
-      enc('Acercar 5 %',ez.zoom+0.05,ez.x,ez.y);
-      enc('Alejar 5 %',ez.zoom-0.05,ez.x,ez.y);
-      enc('← 2',ez.zoom,ez.x-2,ez.y);
-      enc('→ 2',ez.zoom,ez.x+2,ez.y);
-      enc('↑ 2',ez.zoom,ez.x,ez.y-2);
-      enc('↓ 2',ez.zoom,ez.x,ez.y+2);
-      enc('Restablecer',1,0,0);
-      encBox.appendChild(encLab); encBox.appendChild(encSub); encBox.appendChild(encFila);
-      if(sfz.tipo!=='youtube'){
-        var segs=(function(){ try{ return new URL(sfz.url).pathname.split('/').filter(function(x){ return x; }); }catch(e){ return []; } })();
-        var encGuard=document.createElement('div'); encGuard.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;';
-        var bSitio=document.createElement('button'); bSitio.type='button'; bSitio.textContent='Guardar encuadre para este sitio';
-        bSitio.style.cssText='min-height:44px;padding:0 12px;font-size:1rem;border-radius:10px;border:2px solid var(--brand-primary,#0E3B2E);background:#fff;color:#1a1916;cursor:pointer;';
-        bSitio.onclick=function(){ tvEncuadre(d.id,{zoom:ez.zoom,x:ez.x,y:ez.y},''); };
-        encGuard.appendChild(bSitio);
-        if(segs.length){
-          var bSec=document.createElement('button'); bSec.type='button'; bSec.textContent='Guardar solo para /'+segs[0];
-          bSec.style.cssText=bSitio.style.cssText;
-          bSec.onclick=function(){ tvEncuadre(d.id,{zoom:ez.zoom,x:ez.x,y:ez.y},'/'+segs[0]); };
-          encGuard.appendChild(bSec);
-        }
-        encBox.appendChild(encGuard);
-      }
-      card.appendChild(encBox);
-    }
-    if((_tvRol==='admin'||_tvRol==='encargado')&&!d.revocado_at&&(d.destino==='sala'||(d.sala&&d.sala.fondo))){
-      var qf=document.createElement('button'); qf.type='button'; qf.textContent='Quitar fondo de la sala';
-      qf.style.cssText='margin-top:12px;min-height:44px;padding:0 18px;font-size:1rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
-      qf.onclick=function(){ tvQuitarFondo(d.id); };
-      card.appendChild(qf);
-    }
-    if(!d.revocado_at){
-      var envio=document.createElement('div'); envio.style.cssText='margin-top:14px;';
-      var lab=document.createElement('div'); lab.style.cssText='font-weight:600;margin-bottom:6px;'; lab.textContent='Enviar al TV (enlace de YouTube o página https://)';
-      var fila=document.createElement('div'); fila.style.cssText='display:flex;gap:8px;flex-wrap:wrap;';
-      var inp=document.createElement('input'); inp.type='text'; inp.maxLength=500; inp.placeholder='https://www.youtube.com/watch?v=… o https://…';
-      inp.setAttribute('data-tvinp', d.id); inp.value=_tvEnvioDraft[d.id]||'';
-      inp.style.cssText='padding:10px;font-size:1rem;flex:1 1 320px;min-width:240px;';
-      var prev=document.createElement('div'); prev.style.cssText='font-size:0.92rem;color:#5a5448;min-height:1.2em;margin:6px 0;';
-      prev.textContent=tvDetectarEnvio(inp.value);
-      inp.oninput=function(){ _tvEnvioDraft[d.id]=inp.value; prev.textContent=tvDetectarEnvio(inp.value); };
-      var env=document.createElement('button'); env.type='button'; env.textContent='Enviar';
-      env.style.cssText='min-height:44px;padding:0 18px;font-size:1rem;border-radius:10px;border:2px solid var(--brand-primary,#0E3B2E);background:#fff;color:#1a1916;cursor:pointer;';
-      env.onclick=function(){ if(inp.value.trim()) tvEnviar(d.id,inp.value.trim()); };
-      fila.appendChild(inp); fila.appendChild(env);
-      envio.appendChild(lab); envio.appendChild(fila); envio.appendChild(prev);
-      card.appendChild(envio);
-      if(d.recientes&&d.recientes.length){
-        var rec=document.createElement('details'); rec.style.cssText='margin-top:12px;';
-        var rs=document.createElement('summary'); rs.style.cssText='cursor:pointer;font-weight:600;'; rs.textContent='Recientes ('+d.recientes.length+')';
-        rec.appendChild(rs);
-        d.recientes.forEach(function(e){
-          var row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;align-items:center;padding:6px 0;font-size:0.95rem;flex-wrap:wrap;';
-          var txt=document.createElement('span'); txt.style.cssText='flex:1 1 280px;word-break:break-all;';
-          txt.textContent=(e.resultado==='aceptado'?'':'Rechazado: ')+(e.tipo==='youtube'?'YouTube ':'Web ')+(e.tipo==='youtube'?'https://www.youtube.com/watch?v='+e.valor:e.valor);
-          row.appendChild(txt);
-          if(e.resultado==='aceptado'){
-            var re=document.createElement('button'); re.type='button'; re.textContent='Reenviar';
-            re.style.cssText='min-height:40px;padding:0 14px;border-radius:10px;border:2px solid #c9c3b6;background:#fff;cursor:pointer;';
-            re.onclick=function(){ tvEnviar(d.id, e.tipo==='youtube'?'https://www.youtube.com/watch?v='+e.valor:e.valor); };
-            row.appendChild(re);
-          }
-          rec.appendChild(row);
-        });
-        envio.appendChild(rec);
-      }
-    }
-    var hist=document.createElement('details'); hist.style.cssText='margin-top:12px;';
-    var hs=document.createElement('summary'); hs.style.cssText='cursor:pointer;font-weight:600;'; hs.textContent='Historial de cambios (últimos 20)';
-    var hc=document.createElement('div'); hc.style.cssText='margin-top:6px;';
-    hist.appendChild(hs); hist.appendChild(hc);
-    hist.addEventListener('toggle',function(){ if(hist.open) tvHistorial(d.id,hc); });
-    card.appendChild(hist);
-    if(_tvRol==='admin'&&!d.revocado_at){
-      var acc=document.createElement('div'); acc.style.cssText='margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;';
-      var rot=document.createElement('button'); rot.type='button'; rot.textContent='Rotar token'; rot.style.cssText='padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
-      rot.onclick=function(){ tvAccion(d.id,'rotar',d.nombre); };
-      var rev=document.createElement('button'); rev.type='button'; rev.textContent='Revocar'; rev.style.cssText='padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
-      rev.onclick=function(){ tvAccion(d.id,'revocar',d.nombre); };
-      acc.appendChild(rot); acc.appendChild(rev); card.appendChild(acc);
-    }
-    lista.appendChild(card);
+// ── Panel de la TV ─────────────────────────────────────────────────────────────────────────────
+// El refresco de 15 s NO reinicia la interfaz: si la firma de los datos no cambia, solo se actualizan
+// el estado y el aviso en sitio; si cambia, se reconstruye la lista restaurando lo que el usuario tiene
+// abierto, escrito (solo lo que editó) y el foco y el scroll.
+var _tvAbiertos={};        // 'rec-<id>' / 'hist-<id>' → abierto (se mantiene durante la sesión)
+var _tvRefs={};            // id → { st, warn, env, aplicar, deshacer } elementos que se actualizan en sitio
+var _tvFirmaPrev=null;     // firma de la última reconstrucción
+var _tvEnviando={};        // id → true mientras se envía al TV
+var _tvAplicando={};       // id → true mientras se aplica un encuadre
+var _tvHistEnc={};         // id → [encuadres anteriores] para Deshacer (sesión)
+
+function tvFirma(datos){
+  return JSON.stringify((datos||[]).map(function(d){
+    var c={}; Object.keys(d).forEach(function(k){ if(k!=='last_seen_at'&&k!=='last_status'&&k!=='en_linea') c[k]=d[k]; });
+    return c;
+  }));
+}
+function tvTextoEstado(d){
+  if(d.en_linea) return 'TV en línea · mostrando '+tvEtiquetaContenido(d)+' · '+tvHace(d.last_seen_at);
+  return d.last_seen_at?('sin conexión desde '+tvHora(d.last_seen_at)):'sin conexión (nunca ha reportado)';
+}
+// El aviso del reproductor solo mientras el destino ACTUAL es el reproductor; se quita al cambiar de destino o cuando el reproductor vuelve.
+function tvTextoAviso(d){
+  var t=[];
+  if(d.destino==='reproductor'&&d.last_status&&d.last_status.reproductor_ok===false) t.push('Reproductor no disponible: la TV muestra el Tablero.');
+  if(d.last_status&&d.last_status.ultimo_error) t.push('Último aviso de la TV: '+d.last_status.ultimo_error);
+  return t.join(' ');
+}
+function tvEstadoUI(){
+  var lista=document.getElementById('tvLista'), a=document.activeElement, foco=null;
+  if(a&&a.getAttribute&&a.getAttribute('data-tvkeep')&&lista.contains(a)) foco={k:a.getAttribute('data-tvkeep'),s:a.selectionStart,e:a.selectionEnd};
+  var vals={};
+  lista.querySelectorAll('[data-tvkeep][data-dirty="1"]').forEach(function(el){ vals[el.getAttribute('data-tvkeep')]=el.value; });
+  return {foco:foco, vals:vals, scroll:window.scrollY};
+}
+function tvRestaurarUI(e){
+  var lista=document.getElementById('tvLista');
+  Object.keys(e.vals).forEach(function(k){
+    var el=lista.querySelector('[data-tvkeep="'+k+'"]');
+    if(el){ el.value=e.vals[k]; el.setAttribute('data-dirty','1'); }
   });
-  if(fSel){ var nIn=lista.querySelector('input[data-tvinp="'+fSel.id+'"]'); if(nIn){ nIn.focus(); try{ nIn.setSelectionRange(fSel.s,fSel.e); }catch(e){} } }
+  if(e.foco){
+    var n=lista.querySelector('[data-tvkeep="'+e.foco.k+'"]');
+    if(n){ n.focus(); try{ n.setSelectionRange(e.foco.s,e.foco.e); }catch(x){} }
+  }
+  window.scrollTo(0,e.scroll);
+}
+function tvPintar(){
+  var lista=document.getElementById('tvLista'), estado=document.getElementById('tvEstado');
+  var firma=tvFirma(_tvDatos);
+  if(!_tvDatos.length){
+    lista.textContent=''; _tvRefs={}; _tvFirmaPrev=firma;
+    var v=document.createElement('p'); v.className='muted'; v.textContent='Todavía no hay TV registradas.'; lista.appendChild(v);
+    estado.textContent=''; return;
+  }
+  if(firma===_tvFirmaPrev&&Object.keys(_tvRefs).length){
+    _tvDatos.forEach(function(d){
+      var r=_tvRefs[d.id]; if(!r) return;
+      r.st.textContent=tvTextoEstado(d); r.st.style.color=d.en_linea?'':'#8a5a00';
+      r.warn.textContent=tvTextoAviso(d);
+    });
+  } else {
+    var ui=tvEstadoUI();
+    lista.textContent=''; _tvRefs={};
+    _tvDatos.forEach(function(d){ tvTarjeta(d,lista); });
+    _tvFirmaPrev=firma;
+    tvRestaurarUI(ui);
+  }
   estado.textContent='Actualizado '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'});
+}
+function tvTarjeta(d,lista){
+  var puedeEditar=(_tvRol==='admin'||_tvRol==='encargado');
+  var card=document.createElement('div'); card.className='card-p'; card.style.cssText='padding:18px 20px;margin-bottom:14px;';
+  // (a) cabecera compacta: nombre, estado en una línea y el aviso
+  var cab=document.createElement('div'); cab.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px;';
+  var h=document.createElement('div'); h.style.cssText='font-size:1.2rem;font-weight:700;'; h.textContent=d.nombre;
+  var volver=document.createElement('button'); volver.type='button'; volver.textContent='Volver al tablero';
+  volver.style.cssText='min-height:52px;padding:0 22px;font-size:1.1rem;border-radius:12px;border:2px solid var(--brand-primary,#0E3B2E);background:var(--brand-primary,#0E3B2E);color:#fff;cursor:pointer;';
+  volver.disabled=!!d.revocado_at||d.destino==='tablero';
+  volver.onclick=function(){ tvVolverTablero(d.id); };
+  cab.appendChild(h); cab.appendChild(volver); card.appendChild(cab);
+  var st=document.createElement('div'); st.style.cssText='font-size:0.98rem;margin-bottom:4px;';
+  st.textContent=tvTextoEstado(d); if(!d.en_linea) st.style.color='#8a5a00';
+  var warn=document.createElement('div'); warn.style.cssText='font-size:0.95rem;margin-bottom:8px;color:#8a5a00;';
+  warn.textContent=tvTextoAviso(d);
+  card.appendChild(st); card.appendChild(warn);
+  _tvRefs[d.id]={st:st,warn:warn};
+  // (b) Enviar al TV
+  if(!d.revocado_at) card.appendChild(tvBloqueEnvio(d));
+  // (c) Encuadre del fondo
+  if(puedeEditar&&!d.revocado_at&&d.sala&&d.sala.fondo) card.appendChild(tvBloqueEncuadre(d));
+  // (d) quitar fondo y salir del modo navegación
+  var accD=document.createElement('div'); accD.style.cssText='margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;';
+  if(puedeEditar&&!d.revocado_at&&d.destino==='sala'){
+    var ns=document.createElement('button'); ns.type='button'; ns.textContent='Salir del modo navegación';
+    ns.style.cssText='min-height:44px;padding:0 18px;font-size:1rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
+    ns.onclick=function(){ tvComando(d.id,'nav_salir','Salir del modo navegación'); };
+    accD.appendChild(ns);
+  }
+  if(puedeEditar&&!d.revocado_at&&(d.destino==='sala'||(d.sala&&d.sala.fondo))){
+    var qf=document.createElement('button'); qf.type='button'; qf.textContent='Quitar fondo de la sala';
+    qf.style.cssText='min-height:44px;padding:0 18px;font-size:1rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
+    qf.onclick=function(){ tvQuitarFondo(d.id); };
+    accD.appendChild(qf);
+  }
+  if(accD.childNodes.length) card.appendChild(accD);
+  // (e) los cuatro destinos
+  var botones=document.createElement('div'); botones.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px;';
+  TV_DESTINOS.forEach(function(opt){
+    var b=document.createElement('button'); b.type='button';
+    var on=d.destino===opt.k;
+    b.style.cssText='min-height:64px;font-size:1.1rem;border-radius:12px;cursor:pointer;border:2px solid '+(on?'var(--brand-primary,#0E3B2E)':'#c9c3b6')+';background:'+(on?'var(--brand-primary,#0E3B2E)':'#fff')+';color:'+(on?'#fff':'#1a1916')+';';
+    b.textContent=opt.t; var sub=document.createElement('small'); sub.style.cssText='display:block;font-size:0.85rem;opacity:0.85;'; sub.textContent=opt.d; b.appendChild(sub);
+    b.disabled=!!d.revocado_at||on;
+    b.onclick=function(){ tvCambiar(d.id,opt.k,opt.t); };
+    botones.appendChild(b);
+  });
+  card.appendChild(botones);
+  if((d.destino==='youtube'||d.destino==='reproductor')&&!d.revocado_at&&puedeEditar){
+    var ctl=document.createElement('div'); ctl.style.cssText='margin-top:14px;';
+    var lc=document.createElement('div'); lc.style.cssText='font-weight:600;margin-bottom:6px;'; lc.textContent='Control del video en la TV';
+    var fc=document.createElement('div'); fc.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;';
+    TV_COMANDOS.filter(function(c){ return c.op!=='nav_salir'; }).forEach(function(c){
+      var cb=document.createElement('button'); cb.type='button'; cb.textContent=c.t;
+      cb.style.cssText='min-height:52px;font-size:1rem;border-radius:12px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
+      cb.onclick=function(){ tvComando(d.id,c.op,c.t); };
+      fc.appendChild(cb);
+    });
+    ctl.appendChild(lc); ctl.appendChild(fc); card.appendChild(ctl);
+  }
+  // (f) Recientes y Historial de cambios
+  if(!d.revocado_at&&d.recientes&&d.recientes.length){
+    var rec=document.createElement('details'); rec.style.cssText='margin-top:12px;';
+    var rs=document.createElement('summary'); rs.style.cssText='cursor:pointer;font-weight:600;'; rs.textContent='Recientes ('+d.recientes.length+')';
+    rec.appendChild(rs);
+    rec.open=!!_tvAbiertos['rec-'+d.id];
+    rec.addEventListener('toggle',function(){ _tvAbiertos['rec-'+d.id]=rec.open; });
+    d.recientes.forEach(function(e){
+      var row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;align-items:center;padding:6px 0;font-size:0.95rem;flex-wrap:wrap;';
+      var txt=document.createElement('span'); txt.style.cssText='flex:1 1 280px;word-break:break-all;';
+      txt.textContent=(e.resultado==='aceptado'?'':'Rechazado: ')+(e.tipo==='youtube'?'YouTube ':'Web ')+(e.tipo==='youtube'?'https://www.youtube.com/watch?v='+e.valor:e.valor);
+      row.appendChild(txt);
+      if(e.resultado==='aceptado'&&puedeEditar){
+        var re=document.createElement('button'); re.type='button'; re.textContent='Reenviar';
+        re.style.cssText='min-height:40px;padding:0 14px;border-radius:10px;border:2px solid #c9c3b6;background:#fff;cursor:pointer;';
+        re.onclick=function(){ tvEnviar(d.id, e.tipo==='youtube'?'https://www.youtube.com/watch?v='+e.valor:e.valor); };
+        row.appendChild(re);
+      }
+      rec.appendChild(row);
+    });
+    card.appendChild(rec);
+  }
+  var hist=document.createElement('details'); hist.style.cssText='margin-top:12px;';
+  var hs=document.createElement('summary'); hs.style.cssText='cursor:pointer;font-weight:600;'; hs.textContent='Historial de cambios (últimos 20)';
+  var hc=document.createElement('div'); hc.style.cssText='margin-top:6px;';
+  hist.appendChild(hs); hist.appendChild(hc);
+  hist.open=!!_tvAbiertos['hist-'+d.id];
+  hist.addEventListener('toggle',function(){ _tvAbiertos['hist-'+d.id]=hist.open; if(hist.open) tvHistorial(d.id,hc); });
+  card.appendChild(hist);
+  // (g) acciones del token (solo admin)
+  if(_tvRol==='admin'&&!d.revocado_at){
+    var acc=document.createElement('div'); acc.style.cssText='margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;';
+    var rot=document.createElement('button'); rot.type='button'; rot.textContent='Rotar token'; rot.style.cssText='padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;cursor:pointer;';
+    rot.onclick=function(){ tvAccion(d.id,'rotar',d.nombre); };
+    var rev=document.createElement('button'); rev.type='button'; rev.textContent='Revocar'; rev.style.cssText='padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;cursor:pointer;';
+    rev.onclick=function(){ tvAccion(d.id,'revocar',d.nombre); };
+    acc.appendChild(rot); acc.appendChild(rev); card.appendChild(acc);
+  }
+  lista.appendChild(card);
+}
+// Enviar al TV: formulario real (Enter y la tecla «Ir» del móvil envían); un solo envío a la vez.
+function tvBloqueEnvio(d){
+  var envio=document.createElement('div'); envio.style.cssText='margin-top:14px;';
+  var lab=document.createElement('div'); lab.style.cssText='font-weight:600;margin-bottom:6px;'; lab.textContent='Enviar al TV (enlace de YouTube o página https://)';
+  var form=document.createElement('form'); form.style.cssText='display:flex;gap:8px;flex-wrap:wrap;'; form.setAttribute('novalidate','');
+  var inp=document.createElement('input'); inp.type='text'; inp.maxLength=500; inp.placeholder='https://www.youtube.com/watch?v=… o https://…';
+  inp.setAttribute('data-tvkeep','envio-'+d.id); inp.setAttribute('inputmode','url'); inp.setAttribute('enterkeyhint','send'); inp.setAttribute('autocomplete','off');
+  inp.value=_tvEnvioDraft[d.id]||''; if(inp.value) inp.setAttribute('data-dirty','1');
+  inp.style.cssText='padding:10px;font-size:1rem;flex:1 1 320px;min-width:240px;';
+  var prev=document.createElement('div'); prev.style.cssText='font-size:0.92rem;color:#5a5448;min-height:1.2em;margin:6px 0;width:100%;';
+  prev.textContent=tvDetectarEnvio(inp.value);
+  inp.addEventListener('input',function(){ inp.setAttribute('data-dirty','1'); _tvEnvioDraft[d.id]=inp.value; prev.textContent=tvDetectarEnvio(inp.value); });
+  var env=document.createElement('button'); env.type='submit'; env.textContent='Enviar'; env.setAttribute('data-tvenviar',d.id);
+  env.style.cssText='min-height:44px;padding:0 18px;font-size:1rem;border-radius:10px;border:2px solid var(--brand-primary,#0E3B2E);background:#fff;color:#1a1916;cursor:pointer;';
+  env.disabled=!!_tvEnviando[d.id];
+  form.appendChild(inp); form.appendChild(env);
+  form.addEventListener('submit',function(ev){
+    ev.preventDefault();
+    if(_tvEnviando[d.id]) return;
+    var url=inp.value.trim();
+    if(!url){ tvMensaje('Escribe un enlace de YouTube o una dirección https:// antes de enviar.'); return; }
+    tvEnviar(d.id,url);
+  });
+  envio.appendChild(lab); envio.appendChild(form); envio.appendChild(prev);
+  return envio;
+}
+function tvActualizarBotonEnvio(id){
+  var b=document.querySelector('[data-tvenviar="'+id+'"]'); if(b) b.disabled=!!_tvEnviando[id];
+}
+function tvEnviar(id,url){
+  _tvEnviando[id]=true; tvActualizarBotonEnvio(id);
+  tvMensaje('Enviando…');
+  fetch(API_URL+'/api/tv/dispositivos/'+id+'/enviar',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+sesionToken()},body:JSON.stringify({url:url})})
+    .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,status:r.status,j:j}; }); })
+    .then(function(x){
+      _tvEnviando[id]=false; tvActualizarBotonEnvio(id);
+      if(!x.ok){ tvMensaje((x.j&&x.j.mensaje)||('No se pudo enviar ('+(x.j&&x.j.error||x.status)+').')); return; }
+      // éxito: se borra el texto (solo aquí; un refresco no lo borra)
+      delete _tvEnvioDraft[id];
+      var campo=document.querySelector('[data-tvkeep="envio-'+id+'"]');
+      if(campo){ campo.value=''; campo.removeAttribute('data-dirty'); }
+      var extra=x.j.motivo?' '+x.j.motivo+'.':'';
+      if(x.j.destino==='sala'){ tvMensaje('Enviado: se mostrará en la sala, con el banner de barberos.'+extra); tvCargar(); return; }
+      if(x.j.tipo==='youtube'){ tvMensaje('Enviado: este video no se puede mostrar en la sala; la TV lo abre en la app de YouTube de LG (fuera de la sala).'+extra); tvCargar(); return; }
+      tvMensaje('Enviado: esta página no se puede mostrar en la sala; la TV la abre en el navegador de LG (fuera de la sala).'+extra); tvCargar();
+    })
+    .catch(function(e){ _tvEnviando[id]=false; tvActualizarBotonEnvio(id); tvMensaje('No se pudo enviar ('+e.message+').'); });
+}
+// Encuadre del fondo: campos Zoom (%), X, Y con su rango; Aplicar (también con Enter); Deshacer.
+function tvBloqueEncuadre(d){
+  var ef=d.sala_efectivo||{encuadre:{zoom:1,x:0,y:0},encuadre_clave:null};
+  var ez=ef.encuadre||{zoom:1,x:0,y:0};
+  var clavEf=ef.encuadre_clave||'';
+  var prefEf=clavEf.indexOf('/')>=0?clavEf.slice(clavEf.indexOf('/')):'';
+  var sfz=d.sala.fondo, hostZ=sfz.tipo==='youtube'?'youtube.com':'';
+  if(sfz.tipo!=='youtube'){ try{ hostZ=new URL(sfz.url).hostname.replace(/^www\./,''); }catch(e){} }
+  var box=document.createElement('div'); box.style.cssText='margin-top:14px;padding:10px;border:1px solid #e6e1d6;border-radius:10px;';
+  var encLab=document.createElement('div'); encLab.style.cssText='font-weight:600;margin-bottom:4px;';
+  encLab.textContent='Encuadre del fondo · zoom '+Math.round(ez.zoom*100)+' % · X '+(ez.x>0?'+':'')+ez.x+' · Y '+(ez.y>0?'+':'')+ez.y;
+  var encSub=document.createElement('div'); encSub.style.cssText='font-size:0.9rem;color:#5a5448;margin-bottom:8px;';
+  encSub.textContent=clavEf?('Guardado para: '+clavEf+(prefEf?'':' (todo el sitio)')):(hostZ?('Sin encuadre guardado: se usa 100 % para '+hostZ):'Sin encuadre guardado');
+  box.appendChild(encLab); box.appendChild(encSub);
+  var form=document.createElement('form'); form.style.cssText='display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;'; form.setAttribute('novalidate','');
+  function campo(clave,etiqueta,valor,min,max){
+    var wrap=document.createElement('label'); wrap.style.cssText='display:flex;flex-direction:column;font-size:0.95rem;gap:2px;';
+    var t=document.createElement('span'); t.textContent=etiqueta+' ('+min+' a '+max+')';
+    var i=document.createElement('input'); i.type='number'; i.step='1'; i.min=String(min); i.max=String(max); i.required=false;
+    i.setAttribute('data-tvkeep',clave+'-'+d.id); i.value=String(valor);
+    i.style.cssText='padding:8px;font-size:1rem;width:130px;';
+    i.addEventListener('input',function(){ i.setAttribute('data-dirty','1'); tvMensaje(''); });
+    wrap.appendChild(t); wrap.appendChild(i);
+    return wrap;
+  }
+  form.appendChild(campo('zoom','Zoom (%)',Math.round(ez.zoom*100),50,300));
+  form.appendChild(campo('x','X',ez.x,-100,100));
+  form.appendChild(campo('y','Y',ez.y,-100,100));
+  var aplicar=document.createElement('button'); aplicar.type='submit'; aplicar.textContent='Aplicar'; aplicar.setAttribute('data-tvaplicar',d.id);
+  aplicar.style.cssText='min-height:44px;padding:0 18px;font-size:1rem;border-radius:10px;border:2px solid var(--brand-primary,#0E3B2E);background:#fff;color:#1a1916;cursor:pointer;';
+  aplicar.disabled=!!_tvAplicando[d.id];
+  var deshacer=document.createElement('button'); deshacer.type='button'; deshacer.textContent='Deshacer'; deshacer.setAttribute('data-tvdeshacer',d.id);
+  deshacer.style.cssText='min-height:44px;padding:0 18px;font-size:1rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
+  deshacer.disabled=!!_tvAplicando[d.id]||!((_tvHistEnc[d.id]||[]).length);
+  deshacer.onclick=function(){ tvDeshacerEncuadre(d.id); };
+  form.appendChild(aplicar); form.appendChild(deshacer);
+  form.addEventListener('submit',function(ev){ ev.preventDefault(); tvAplicarEncuadre(d.id,prefEf); });
+  box.appendChild(form);
+  // Pasos finos: solo cambian los campos; se envían con Aplicar.
+  var pasos=document.createElement('div'); pasos.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;';
+  function paso(lbl,campoNombre,delta){
+    var b=document.createElement('button'); b.type='button'; b.textContent=lbl;
+    b.style.cssText='min-height:44px;padding:0 12px;font-size:1rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;';
+    b.onclick=function(){ tvPaso(d.id,campoNombre,delta); };
+    pasos.appendChild(b);
+  }
+  paso('Acercar 5 %','zoom',5); paso('Alejar 5 %','zoom',-5);
+  paso('← 2','x',-2); paso('→ 2','x',2); paso('↑ 2','y',-2); paso('↓ 2','y',2);
+  var reset=document.createElement('button'); reset.type='button'; reset.textContent='Restablecer';
+  reset.style.cssText=pasos.firstChild.style.cssText;
+  reset.onclick=function(){ tvEscribirCampos(d.id,100,0,0); };
+  pasos.appendChild(reset);
+  box.appendChild(pasos);
+  // Guardar para sitio / sección: usa los valores validados de los campos.
+  var guard=document.createElement('div'); guard.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;';
+  var bSitio=document.createElement('button'); bSitio.type='button'; bSitio.textContent='Guardar encuadre para este sitio';
+  bSitio.style.cssText=pasos.firstChild.style.cssText.replace('#c9c3b6','var(--brand-primary,#0E3B2E)');
+  bSitio.onclick=function(){ tvGuardarCampos(d.id,''); };
+  guard.appendChild(bSitio);
+  if(sfz.tipo!=='youtube'){
+    var segs=(function(){ try{ return new URL(sfz.url).pathname.split('/').filter(function(x){ return x; }); }catch(e){ return []; } })();
+    if(segs.length){
+      var bSec=document.createElement('button'); bSec.type='button'; bSec.textContent='Guardar solo para /'+segs[0];
+      bSec.style.cssText=bSitio.style.cssText;
+      bSec.onclick=function(){ tvGuardarCampos(d.id,'/'+segs[0]); };
+      guard.appendChild(bSec);
+    }
+  }
+  box.appendChild(guard);
+  return box;
+}
+function tvLeerEncuadre(id){
+  var lista=document.getElementById('tvLista');
+  var zi=lista.querySelector('[data-tvkeep="zoom-'+id+'"]'), xi=lista.querySelector('[data-tvkeep="x-'+id+'"]'), yi=lista.querySelector('[data-tvkeep="y-'+id+'"]');
+  if(!zi||!xi||!yi) return {error:'No se pudo leer el encuadre; actualiza la página.'};
+  var zs=String(zi.value).trim(), xs=String(xi.value).trim(), ys=String(yi.value).trim();
+  var zp=Number(zs), x=Number(xs), y=Number(ys);
+  if(zs===''||!Number.isInteger(zp)||zp<50||zp>300) return {error:'Zoom: escribe un número entero de 50 a 300 (%).'};
+  if(xs===''||!Number.isInteger(x)||x<-100||x>100) return {error:'X: escribe un número entero de −100 a 100.'};
+  if(ys===''||!Number.isInteger(y)||y<-100||y>100) return {error:'Y: escribe un número entero de −100 a 100.'};
+  return {zoom:zp/100, x:x, y:y};
+}
+function tvPaso(id,campo,delta){
+  var el=document.querySelector('[data-tvkeep="'+campo+'-'+id+'"]'); if(!el) return;
+  var n=Number(el.value);
+  if(!Number.isInteger(n)){ tvMensaje('Escribe primero un número entero.'); return; }
+  var min=campo==='zoom'?50:-100, max=campo==='zoom'?300:100;
+  var nuevo=n+delta;
+  if(nuevo<min||nuevo>max){ tvMensaje((campo==='zoom'?'Zoom':campo.toUpperCase())+' ya está en el límite ('+(nuevo<min?min:max)+').'); return; }
+  el.value=String(nuevo); el.setAttribute('data-dirty','1'); tvMensaje('');
+}
+function tvEscribirCampos(id,zp,x,y){
+  [['zoom',zp],['x',x],['y',y]].forEach(function(p){
+    var el=document.querySelector('[data-tvkeep="'+p[0]+'-'+id+'"]'); if(el){ el.value=String(p[1]); el.setAttribute('data-dirty','1'); }
+  });
+  tvMensaje('');
+}
+function tvGuardarCampos(id,prefijo){
+  var r=tvLeerEncuadre(id); if(r.error){ tvMensaje(r.error); return; }
+  tvEncuadre(id,{zoom:r.zoom,x:r.x,y:r.y},prefijo,null);
+}
+function tvAplicarEncuadre(id,prefijo){
+  var r=tvLeerEncuadre(id); if(r.error){ tvMensaje(r.error); return; }
+  if(_tvAplicando[id]) return;
+  var dd=_tvDatos.filter(function(x){ return x.id===id; })[0];
+  var ef=(dd&&dd.sala_efectivo)||{encuadre:{zoom:1,x:0,y:0}};
+  var antes={zoom:ef.encuadre.zoom,x:ef.encuadre.x,y:ef.encuadre.y,prefijo:prefijo};
+  _tvAplicando[id]=true; tvActualizarBotonesEncuadre(id);
+  tvEncuadre(id,{zoom:r.zoom,x:r.x,y:r.y},prefijo,function(ok){
+    _tvAplicando[id]=false; tvActualizarBotonesEncuadre(id);
+    if(ok){ var pila=_tvHistEnc[id]||(_tvHistEnc[id]=[]); pila.push(antes); if(pila.length>20) pila.shift(); }
+  });
+}
+function tvDeshacerEncuadre(id){
+  var pila=_tvHistEnc[id]||[]; if(!pila.length||_tvAplicando[id]) return;
+  var prev=pila[pila.length-1];
+  _tvAplicando[id]=true; tvActualizarBotonesEncuadre(id);
+  tvEncuadre(id,{zoom:prev.zoom,x:prev.x,y:prev.y},prev.prefijo,function(ok){
+    _tvAplicando[id]=false; tvActualizarBotonesEncuadre(id);
+    if(ok) pila.pop();
+  });
+}
+function tvActualizarBotonesEncuadre(id){
+  var a=document.querySelector('[data-tvaplicar="'+id+'"]'); if(a) a.disabled=!!_tvAplicando[id];
+  var u=document.querySelector('[data-tvdeshacer="'+id+'"]'); if(u) u.disabled=!!_tvAplicando[id]||!((_tvHistEnc[id]||[]).length);
+}
+function tvEncuadre(id,e,prefijo,cb){
+  var z=e.zoom, x=e.x, y=e.y;
+  if(!(z>=0.5&&z<=3)||!Number.isInteger(x)||x<-100||x>100||!Number.isInteger(y)||y<-100||y>100){
+    tvMensaje('Encuadre fuera de rango: zoom de 50 a 300 %, X e Y de −100 a 100.'); if(cb) cb(false); return;
+  }
+  tvMensaje('Guardando el encuadre…');
+  fetch(API_URL+'/api/tv/dispositivos/'+id+'/sala/encuadre',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+sesionToken()},body:JSON.stringify({zoom:z,x:x,y:y,prefijo:prefijo||''})})
+    .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.mensaje||j.error||('HTTP '+r.status)); return j; }); })
+    .then(function(){
+      tvMensaje('Encuadre guardado: el TV lo aplica en unos segundos.');
+      ['zoom','x','y'].forEach(function(c){ var el=document.querySelector('[data-tvkeep="'+c+'-'+id+'"]'); if(el) el.removeAttribute('data-dirty'); });
+      if(cb) cb(true);
+      tvCargar();
+    })
+    .catch(function(err){ tvMensaje('No se pudo guardar el encuadre ('+err.message+').'); if(cb) cb(false); });
 }
 function tvCambiar(id,destino,etiqueta){
   tvMensaje('Cambiando a '+etiqueta+'…');
@@ -3562,14 +3744,6 @@ function tvComando(id,op,etiqueta){
     .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.mensaje||j.error||('HTTP '+r.status)); return j; }); })
     .then(function(){ tvMensaje('Enviado: '+etiqueta+'. La TV lo aplica en unos segundos.'); })
     .catch(function(e){ tvMensaje('No se pudo enviar ('+e.message+').'); });
-}
-function tvEncuadre(id,e,prefijo){
-  var z=Math.min(3,Math.max(0.5,Math.round(e.zoom*100)/100)), x=Math.min(100,Math.max(-100,Math.round(e.x))), y=Math.min(100,Math.max(-100,Math.round(e.y)));
-  tvMensaje('Guardando el encuadre…');
-  fetch(API_URL+'/api/tv/dispositivos/'+id+'/sala/encuadre',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+sesionToken()},body:JSON.stringify({zoom:z,x:x,y:y,prefijo:prefijo||''})})
-    .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.mensaje||j.error||('HTTP '+r.status)); return j; }); })
-    .then(function(){ tvMensaje('Encuadre guardado: el TV lo aplica en unos segundos.'); tvCargar(); })
-    .catch(function(e){ tvMensaje('No se pudo guardar el encuadre ('+e.message+').'); });
 }
 function tvQuitarFondo(id){
   tvMensaje('Quitando el fondo de la sala…');
