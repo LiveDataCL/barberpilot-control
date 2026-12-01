@@ -1424,6 +1424,18 @@
           <input id="fidBuscar" class="fid-in" type="tel" inputmode="numeric" autocomplete="off" placeholder="Teléfono (mínimo 6 dígitos)" oninput="fidBuscarInput(this.value)">
           <div id="fidBuscarRes" style="margin-top:8px"></div>
         </div>
+        <div class="fid-card">
+          <div class="fid-h">Presencias de hoy <span id="fidPresentesCount" class="fid-badge">0</span></div>
+          <p class="fid-p">Llegadas registradas hoy. Sin sello hasta que se cobre el servicio. Se muestran nombre y últimos 4 dígitos.</p>
+          <div id="fidPresentes"></div>
+        </div>
+        <div class="fid-card">
+          <div class="fid-h">Entrada manual (cliente sin escanear)</div>
+          <p class="fid-p">Auditada: quién la registra y cuándo. Antes de guardar se muestra nombre y últimos 4 dígitos.</p>
+          <input id="fidManualTel" class="fid-in" type="tel" inputmode="tel" placeholder="Teléfono">
+          <div class="fid-act"><button class="fid-btn ghost" type="button" onclick="fidManualVerificar()">Verificar</button></div>
+          <div id="fidManualOut" style="margin-top:8px"></div>
+        </div>
         <div class="fid-card fid-full">
           <div class="fid-h">Por vencer <span id="fidCount" class="fid-badge">0</span></div>
           <p class="fid-p">Recordatorios por WhatsApp. Al abrir el enlace queda como <b>Abierto en WhatsApp</b>: no sabemos si el cliente lo recibió.</p>
@@ -2663,6 +2675,7 @@ function fidAplicarRol(){
   var card=document.getElementById('fidConfigCard'); if(card) card.style.display=(_panelRole==='admin')?'':'none';
   if(!puede) return;
   fidCargarVencer();
+  fidCargarPresentes();
   if(_panelRole==='admin') fidCargarConfig();
 }
 
@@ -2765,7 +2778,7 @@ function fidRefrescarQR(){
       if(!j.ok){ svg.innerHTML=''; txt.textContent=fidMensajeQR(j.error); return; }
       svg.innerHTML=j.svg;
       txt.textContent='Se renueva cada '+j.rotacion_seg+' s';
-      _fidQRTimer=setTimeout(fidRefrescarQR,Math.max(5,j.rotacion_seg-1)*1000);
+      _fidQRTimer=setTimeout(fidRefrescarQR, Math.max(200, (j.proxima_en_ms - Date.now()) + 150));
     })
     .catch(function(){
       var o=document.getElementById('fidQRFull');
@@ -2876,10 +2889,158 @@ function fidTextoCheckout(l){
     case 'sin_cliente': return 'Fidelidad: sin cliente, no se sella';
     case 'en_cola': return 'Fidelidad: sello en cola, se registrará';
     case 'no_guardado': return 'Fidelidad: sello NO guardado, avisar a administración';
+    case 'sin_presencia': return 'Fidelidad: sin sello, no hay llegada registrada de este cliente hoy';
+    case 'presencia_usada': return 'Fidelidad: esa llegada ya se usó en otra venta';
+    case 'presencia_no_valida': return 'Fidelidad: esa llegada no es válida para esta venta';
+    case 'elegido_sin_sello': return 'Fidelidad: venta sin sello (elegido)';
+    case 'ninguno_elegido': return 'Fidelidad: venta sin sello (elegido)';
     default: return '';
   }
 }
 
+// ═══ FIDELIDAD · PRESENCIAS (cobro: elegir la presencia del día; diálogo de conflicto; entrada manual) ═══════════
+// El sello exige una presencia de hoy y un servicio pagado. Antes de cobrar se elige: una presencia, "sin sello" o el
+// teléfono de un cliente sin escanear (entrada manual auditada). Si la cola y la presencia no coinciden, el servidor
+// responde 409 loyalty_mismatch y se pide la decisión; nunca se decide en silencio.
+function fidEsc2(s){ return escHtml(String(s==null?'':s)); }
+function fidModalAbrir(titulo, contenido, alCerrar){
+  var prev=document.getElementById('fidModal'); if(prev) prev.parentNode.removeChild(prev);
+  var o=document.createElement('div');
+  o.id='fidModal';
+  o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',titulo);
+  o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box';
+  o.innerHTML='<div style="background:var(--surface,#fff);color:var(--text,#1a1916);border-radius:12px;max-width:440px;width:100%;max-height:90vh;overflow:auto;padding:18px;box-sizing:border-box;box-shadow:0 10px 30px rgba(0,0,0,.3)">'
+    +'<div style="font-size:16px;font-weight:700;margin-bottom:10px">'+fidEsc2(titulo)+'</div>'+contenido+'</div>';
+  document.body.appendChild(o);
+  var cerrado=false;
+  function cerrar(valor){ if(cerrado) return; cerrado=true; document.removeEventListener('keydown',onKey); if(o.parentNode) o.parentNode.removeChild(o); if(alCerrar) alCerrar(valor); }
+  function onKey(e){ if(e.key==='Escape') cerrar(null); }
+  document.addEventListener('keydown',onKey);
+  return { el:o, cerrar:cerrar };
+}
+function fidOpcion(name, value, texto, marcada){
+  return '<label class="fid-check" style="display:flex;gap:10px;align-items:flex-start;min-height:44px;font-size:14px;margin:4px 0">'
+    +'<input type="radio" name="'+name+'" value="'+fidEsc2(value)+'"'+(marcada?' checked':'')+' style="margin-top:3px"><span>'+texto+'</span></label>';
+}
+
+// Cobro: decide la presencia antes de cerrar. cb(extra) con { loyalty_presence_id } | { loyalty_sin_sello: true } | {}, o cb(null) si se cancela.
+function fidConLoyalty(ed, body, cb){
+  if(!_panelRole||!sessionStorage.getItem('panelJwt')) return cb(body);
+  fetch(fidApi()+'presentes-hoy',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok||!j.activo) return cb(body);
+      fidModalPresencia(ed, j.presentes||[], function(extra){
+        if(extra===null){ toast('Cierre cancelado: no se cobró.'); return; }
+        cb(Object.assign({}, body, extra));
+      });
+    })
+    .catch(function(){ cb(body); });
+}
+function fidModalPresencia(ed, presentes, cb){
+  var primer=String((ed&&ed.client_name)||'').trim().split(/\s+/)[0]||'';
+  var filas=presentes.map(function(p,i){
+    var marca=primer && p.nombre && p.nombre.toLowerCase()===primer.toLowerCase() && i===presentes.findIndex(function(q){ return q.nombre.toLowerCase()===primer.toLowerCase(); });
+    return fidOpcion('fidP', 'p:'+p.presencia_id, fidEsc2(p.nombre)+' · ••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' <span class="fid-muted">(manual)</span>':''), marca);
+  }).join('');
+  var sinNada=presentes.length===0?'<div class="fid-muted" style="margin:6px 0">Nadie ha registrado llegada hoy.</div>':'';
+  var contenido='<div class="fid-muted" style="margin-bottom:6px">Cliente de la cola: '+fidEsc2((ed&&ed.client_name)||'—')+'</div>'
+    +sinNada+filas
+    +fidOpcion('fidP','sin','Sin sello para esta venta',false)
+    +fidOpcion('fidP','manual','Cliente sin escanear: entrar su teléfono',false)
+    +'<div id="fidManualBox" style="display:none;margin:6px 0 4px 26px">'
+      +'<input id="fidModalTel" class="fid-in" type="tel" inputmode="tel" placeholder="Teléfono" style="margin-bottom:6px">'
+      +'<div class="fid-act" style="margin-top:0"><button class="fid-btn ghost" id="fidManualVer" type="button">Verificar</button></div>'
+      +'<div id="fidManualPrev" class="fid-muted" style="margin-top:6px"></div>'
+    +'</div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidModalOk" type="button">Cobrar</button><button class="fid-btn ghost" id="fidModalNo" type="button">Cancelar</button></div>';
+  var m=fidModalAbrir('Sello de fidelidad', contenido, function(v){ cb(v); });
+  var manualId=null;
+  var box=m.el.querySelector('#fidManualBox');
+  m.el.querySelectorAll('input[name="fidP"]').forEach(function(r){ r.addEventListener('change',function(){ box.style.display=(r.value==='manual'&&r.checked)?'block':'none'; }); });
+  m.el.querySelector('#fidManualVer').addEventListener('click',function(){
+    var tel=m.el.querySelector('#fidModalTel').value;
+    fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        var prev=m.el.querySelector('#fidManualPrev');
+        if(!j.ok){ prev.textContent=j.error==='no_inscrito'?'Ese teléfono no tiene tarjeta de sellos.':'No se pudo verificar el teléfono.'; manualId=null; return; }
+        prev.innerHTML='Cliente: <b>'+fidEsc2(j.nombre)+'</b> · ••••'+fidEsc2(j.ultimos4)+' <button class="fid-btn" id="fidManualOkBtn" type="button" style="margin-left:6px">Confirmar presencia</button>';
+        prev.querySelector('#fidManualOkBtn').addEventListener('click',function(){
+          fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel,confirmar:true})})
+            .then(function(r){ return r.json(); })
+            .then(function(c){
+              if(!c.ok){ toast('No se registró la presencia: '+(c.error||'')); return; }
+              manualId=c.presencia_id; prev.innerHTML='Presencia registrada (auditada): <b>'+fidEsc2(c.nombre)+'</b>';
+            });
+        });
+      });
+  });
+  m.el.querySelector('#fidModalNo').addEventListener('click',function(){ m.cerrar(null); });
+  m.el.querySelector('#fidModalOk').addEventListener('click',function(){
+    var v=(m.el.querySelector('input[name="fidP"]:checked')||{}).value;
+    if(!v){ toast('Elige una opción.'); return; }
+    if(v==='sin'){ m.cerrar({loyalty_sin_sello:true}); return; }
+    if(v==='manual'){
+      if(!manualId){ toast('Verifica y confirma la presencia del teléfono primero.'); return; }
+      m.cerrar({loyalty_presence_id:manualId}); return;
+    }
+    m.cerrar({loyalty_presence_id:Number(v.slice(2))});
+  });
+}
+
+// Diálogo de conflicto: la cola y la presencia son de distintos clientes. La decisión es de la persona que cobra.
+function fidElegirMismatch(j, cb){
+  var p=j.presencia||{}, c=j.cola||{};
+  var contenido='<div class="fid-muted" style="margin-bottom:8px">'+fidEsc2(j.detalle||'Cliente de la cola y presencia no coinciden.')+'</div>'
+    +fidOpcion('fidM','presencia','Sumar el sello a la presencia: <b>'+fidEsc2(p.nombre)+'</b> · ••••'+fidEsc2(p.ultimos4),true)
+    +fidOpcion('fidM','cola','Sumar el sello a quien está en cola: <b>'+fidEsc2(c.nombre)+'</b> · ••••'+fidEsc2(c.ultimos4),false)
+    +fidOpcion('fidM','ninguno','No sumar sello a ninguno',false)
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidMOk" type="button">Confirmar y cobrar</button><button class="fid-btn ghost" id="fidMNo" type="button">Cancelar</button></div>';
+  var m=fidModalAbrir('Presencia y cliente no coinciden', contenido, function(v){ cb(v); });
+  m.el.querySelector('#fidMNo').addEventListener('click',function(){ m.cerrar(null); });
+  m.el.querySelector('#fidMOk').addEventListener('click',function(){
+    var v=(m.el.querySelector('input[name="fidM"]:checked')||{}).value;
+    m.cerrar(v||null);
+  });
+}
+
+// Fidelidad tab: presencias de hoy (sin sello todavía) y entrada manual con vista previa.
+function fidCargarPresentes(){
+  var box=document.getElementById('fidPresentes'); if(!box||!sessionStorage.getItem('panelJwt')) return;
+  fetch(fidApi()+'presentes-hoy',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var c=document.getElementById('fidPresentesCount');
+      if(!j.ok){ box.innerHTML='<div class="fid-vac">No se pudo cargar.</div>'; if(c) c.textContent='0'; return; }
+      if(!j.activo){ box.innerHTML='<div class="fid-vac">Fidelidad desactivada.</div>'; if(c) c.textContent='0'; return; }
+      if(c) c.textContent=String(j.presentes.length);
+      box.innerHTML=j.presentes.length
+        ? j.presentes.map(function(p){ return '<div class="fid-row"><div class="fid-row-main"><b>'+fidEsc2(p.nombre)+'</b> <span class="fid-muted">••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' · manual':'')+'</span></div></div>'; }).join('')
+        : '<div class="fid-vac">Nadie ha registrado llegada hoy.</div>';
+    })
+    .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red.</div>'; });
+}
+function fidManualVerificar(){
+  var tel=document.getElementById('fidManualTel').value, out=document.getElementById('fidManualOut');
+  out.innerHTML='';
+  fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ out.innerHTML='<div class="fid-muted">'+(j.error==='no_inscrito'?'Ese teléfono no tiene tarjeta de sellos.':'No se pudo verificar el teléfono.')+'</div>'; return; }
+      out.innerHTML='<div style="margin:6px 0">Cliente: <b>'+fidEsc2(j.nombre)+'</b> · ••••'+fidEsc2(j.ultimos4)+'</div><div class="fid-act" style="margin-top:0"><button class="fid-btn" id="fidManualConf" type="button">Confirmar presencia</button></div>';
+      document.getElementById('fidManualConf').addEventListener('click',function(){
+        fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel,confirmar:true})})
+          .then(function(r){ return r.json(); })
+          .then(function(c){
+            if(!c.ok){ out.innerHTML='<div class="fid-muted">No se registró: '+fidEsc2(c.error||'')+'</div>'; return; }
+            out.innerHTML='<div class="fid-ok">Presencia registrada: '+fidEsc2(c.nombre)+' ••••'+fidEsc2(c.ultimos4)+' (auditada)</div>';
+            document.getElementById('fidManualTel').value='';
+            fidCargarPresentes();
+          });
+      });
+    });
+}
 // ═══ INIT ════════════════════════════════════════════════
 function init(){
   initPlToggle();
@@ -7873,6 +8034,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
   // works correctly.
   var body={queue_id:queue_id,bid:bid,pago:pago,propina:propina||0};
   if(precio>0) body.precio=precio;
+  var enviarCierre=function(body){
   fetch(API_URL+'/queue/control/registrar',{
     method:'POST',headers:getJsonAuthHeaders(),
     body:JSON.stringify(body)
@@ -7929,11 +8091,15 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
         };
         printTicket62(r2);
         setTimeout(function(){cargarRegistrosDia();_refrescarSalaYSillas();},500);
+      } else if(j.error==='loyalty_mismatch'){
+        fidElegirMismatch(j, function(choice){ if(!choice){ toast('Cierre cancelado: no se cobró.'); return; } body.loyalty_mismatch_choice=choice; enviarCierre(body); });
       } else if(j.error==='already_closed'){
         toast('ℹ Ya cerrado por el barbero — sin duplicado');
         _refrescarSalaYSillas();
       } else toast('Error: '+(j.error||''));
     }).catch(function(e){toast('Error: '+e.message);});
+  };
+  fidConLoyalty(ed, body, enviarCierre);
 }
 
 function salaEliminarEntrada(queue_id){
