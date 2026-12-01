@@ -801,6 +801,7 @@
       <div class="tab" onclick="showTab('pClientes',this)">👤 Clientes</div>
       <div class="tab" id="tabAgenda" onclick="showTab('pAgenda',this)">📅 Agenda <span id="badgeAgenda" style="display:none;background:#2d5e8e;color:#fff;border-radius:20px;font-size:10px;font-weight:700;padding:1px 7px;margin-left:4px;vertical-align:middle">0</span></div>
       <div class="tab" onclick="showTab('pKpis',this)">🏆 KPIs</div>
+      <div class="tab" id="tabFid" style="display:none" onclick="showTab('pFid',this)">🎟 Fidelidad</div>
       <div class="tab" id="tabTv" style="display:none" onclick="showTab('pTv',this)">📺 TV</div>
       <script>document.addEventListener('DOMContentLoaded',function(){if(window.BP_CONFIG&&BP_CONFIG.tv===true){var _t=document.getElementById('tabTv');if(_t)_t.style.display='';}});</script>
       <div style="position:relative" id="tabMasWrap">
@@ -1229,6 +1230,22 @@
     <div class="pane" id="pStaff">
       <div class="s1-24">
 
+        <!-- Fidelidad: configuracion (solo admin; el servidor tambien lo exige) -->
+        <div class="fid-card fid-cfg" id="fidConfigCard" style="display:none;margin-bottom:14px">
+          <div class="fid-h">Fidelidad · configuración <span class="fid-muted">(solo administración)</span></div>
+          <label class="fid-check"><input type="checkbox" id="fidCfgLoy"> Fidelidad activa (sellos en cada venta)</label>
+          <label class="fid-check"><input type="checkbox" id="fidCfgRem"> Recordatorios por WhatsApp</label>
+          <div class="fid-grid2">
+            <label>Sellos para premio <input class="fid-in" id="fidCfgSellos" type="number" min="2" max="12" step="1"></label>
+            <label>Descuento del premio (%) <input class="fid-in" id="fidCfgDesc" type="number" min="1" max="100" step="1"></label>
+          </div>
+          <label>Dirección del club (https) <input class="fid-in" id="fidCfgUrl" type="url" placeholder="https://…"></label>
+          <div class="fid-act">
+            <button class="fid-btn" onclick="fidGuardarConfig(false)">Guardar</button>
+            <button class="fid-btn ghost" id="fidCfgUndoBtn" onclick="fidDeshacerConfig()" style="display:none">Deshacer último cambio</button>
+          </div>
+          <div id="fidCfgMsg" class="fid-muted" style="margin-top:8px"></div>
+        </div>
         <!-- Admin token -->
         <div class="staff-token-box" id="staffTokenSection">
           <div class="s1-25">Token de administrador</div>
@@ -1364,11 +1381,67 @@
         </div>
       </div>
     </div>
+    <style id="fidCss">
+      .fid-wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:4px 0 40px;width:100%}
+      .fid-full{grid-column:1 / -1}
+      .fid-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px;min-width:0}
+      .fid-h{font-size:13px;font-weight:700;letter-spacing:.02em;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .fid-p{font-size:12px;color:var(--text2);margin:0 0 10px;line-height:1.4}
+      .fid-muted{color:var(--text3);font-size:12px}
+      .fid-ok{color:#1f7a4d;font-weight:600;font-size:12px}
+      .fid-vac{color:var(--text3);font-size:13px;padding:14px 0}
+      .fid-in{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font:inherit;background:var(--surface);color:var(--text);box-sizing:border-box}
+      .fid-btn{min-height:44px;padding:0 14px;border:1px solid var(--text);background:var(--text);color:#fff;border-radius:var(--r);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+      .fid-btn.ghost{background:transparent;color:var(--text)}
+      .fid-btn:disabled{opacity:.45;cursor:default}
+      .fid-badge{background:#d4a843;color:#0a0908;border-radius:20px;font-size:11px;font-weight:700;padding:1px 8px}
+      .fid-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);flex-wrap:wrap}
+      .fid-row-main{min-width:0;font-size:14px;line-height:1.35}
+      .fid-row-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .fid-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+      .fid-grid2 label,.fid-cfg label{font-size:12px;color:var(--text2);display:block}
+      .fid-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
+      .fid-check input{width:20px;height:20px}
+      .fid-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+      .fid-qrfull{position:fixed;inset:0;background:#fff;z-index:9000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;box-sizing:border-box}
+      .fid-qrfull svg{width:min(80vw,70vh);height:auto}
+      .fid-qrclose{position:absolute;top:12px;left:50%;transform:translateX(-50%);min-height:44px;padding:0 18px;border:1px solid #1a1916;background:#fff;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+      @media(max-width:700px){
+        .fid-wrap{grid-template-columns:1fr}
+        .fid-grid2{grid-template-columns:1fr}
+        .fid-row-act{width:100%}
+      }
+    </style>
+    <div class="pane" id="pFid">
+      <div class="fid-wrap">
+        <div class="fid-card">
+          <div class="fid-h">Código QR para clientes</div>
+          <p class="fid-p">Los clientes escanean este código con su teléfono y reciben su sello. El código cambia solo cada pocos segundos.</p>
+          <button class="fid-btn" onclick="fidAbrirQR()">Mostrar QR a pantalla completa</button>
+        </div>
+        <div class="fid-card">
+          <div class="fid-h">Buscar cliente</div>
+          <input id="fidBuscar" class="fid-in" type="tel" inputmode="numeric" autocomplete="off" placeholder="Teléfono (mínimo 6 dígitos)" oninput="fidBuscarInput(this.value)">
+          <div id="fidBuscarRes" style="margin-top:8px"></div>
+        </div>
+        <div class="fid-card fid-full">
+          <div class="fid-h">Por vencer <span id="fidCount" class="fid-badge">0</span></div>
+          <p class="fid-p">Recordatorios por WhatsApp. Al abrir el enlace queda como <b>Abierto en WhatsApp</b>: no sabemos si el cliente lo recibió.</p>
+          <div id="fidVencerList"></div>
+        </div>
+      </div>
+    </div>
+    <div class="fid-qrfull" id="fidQRFull" role="dialog" aria-label="Código QR de fidelidad">
+      <button class="fid-qrclose" onclick="fidCerrarQR()">Cerrar</button>
+      <div id="fidQRSvg"></div>
+      <div id="fidQRTxt" class="fid-muted"></div>
+    </div>
     <div class="pane" id="pClientes">
       <div style="padding-bottom:40px">
         <div style="margin-bottom:10px">
           <input id="clientesSearchInput" type="text" class="staff-input" placeholder="Buscar por nombre o teléfono…" oninput="clientesOnSearchInput(this.value)" style="max-width:320px">
         </div>
+        <div id="fidClientesResumen" class="fid-muted" style="margin-bottom:8px"></div>
         <div class="fbar" style="margin-bottom:6px;flex-wrap:wrap">
           <span style="font-size:11px;color:var(--text3);align-self:center;margin-right:2px">Barbero:</span>
           <div id="clientesBarberoFilters" style="display:contents"></div>
@@ -2576,6 +2649,235 @@ function initPlToggle(){
   PL_DESKTOP_MQ.addEventListener('change',function(){
     togglePlPanel(plEsDesktop()&&plLeerPreferencia());
   });
+}
+
+// ═══ FIDELIDAD (control: QR, por vencer, buscar, configuracion) ════════════
+// Acciones del personal con sesion de panel. La configuracion es solo admin: el servidor lo exige y aqui solo se oculta.
+// Textos y reglas vienen del servidor; aqui no se calcula ningun sello ni descuento.
+var _fidQRTimer=null, _fidWake=null, _fidConfigPrevia=null, _fidUltimoAnterior=null, _fidBusqTimer=null;
+function fidApi(){ return API_URL+'/api/v2/loyalty/'; }
+function fidFecha(iso){ var p=String(iso||'').split('-'); return p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):''; }
+function fidAplicarRol(){
+  var puede=(_panelRole==='admin'||_panelRole==='encargado');
+  var tab=document.getElementById('tabFid'); if(tab) tab.style.display=puede?'':'none';
+  var card=document.getElementById('fidConfigCard'); if(card) card.style.display=(_panelRole==='admin')?'':'none';
+  if(!puede) return;
+  fidCargarVencer();
+  if(_panelRole==='admin') fidCargarConfig();
+}
+
+// ── Por vencer ─────────────────────────────────────────────────────────────
+function fidCargarVencer(){
+  var box=document.getElementById('fidVencerList');
+  if(!box||!sessionStorage.getItem('panelJwt')) return;
+  box.innerHTML='<div class="fid-vac">Cargando…</div>';
+  fetch(fidApi()+'por-vencer',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var count=document.getElementById('fidCount');
+      if(!j.ok){ box.innerHTML='<div class="fid-vac">'+escHtml(j.error||'No se pudo cargar')+'</div>'; if(count) count.textContent='0'; return; }
+      if(!j.activo){ box.innerHTML='<div class="fid-vac">La fidelidad o los recordatorios están desactivados en Administración.</div>'; if(count) count.textContent='0'; return; }
+      var pendientes=j.filas.filter(function(f){ return f.estado_envio==='pendiente'; }).length;
+      if(count) count.textContent=String(pendientes);
+      if(!j.filas.length){ box.innerHTML='<div class="fid-vac">Nadie por vencer.</div>'; return; }
+      box.innerHTML=j.filas.map(fidFilaHtml).join('');
+    })
+    .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red al cargar.</div>'; });
+}
+function fidFilaHtml(f){
+  var tipo=f.tipo==='ciclo'?'Sello final':'Premio por canjear';
+  var accion;
+  if(f.estado_envio==='pendiente') accion='<button class="fid-btn" onclick="fidRecordar('+Number(f.member_id)+',\''+f.tipo+'\','+Number(f.ref_id)+')">Enviar por WhatsApp</button>';
+  else if(f.estado_envio==='enviado') accion='<span class="fid-ok">Abierto en WhatsApp</span>';
+  else accion='<span class="fid-muted">Sin permiso de WhatsApp</span>';
+  return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(f.nombre||'')+'</b><div class="fid-muted">'+tipo+' · vence '+fidFecha(f.vence)+' (en '+Number(f.dias)+' días)</div></div><div class="fid-row-act">'+accion+'</div></div>';
+}
+function fidMensajeError(e){
+  var m={ya_registrado:'Ya se abrió un enlace para este recordatorio.',sin_optin:'El cliente no dio permiso para WhatsApp.',no_pendiente:'Ya no está por vencer.',recordatorios_desactivados:'Los recordatorios están desactivados.',sin_telefono:'El cliente no tiene teléfono.'};
+  return m[e]||'No se pudo registrar el recordatorio.';
+}
+function fidRecordar(memberId,tipo,refId){
+  // Se abre una pestaña en blanco de inmediato (para que el bloqueador no la corte) y luego recibe el enlace.
+  var w=window.open('about:blank','_blank');
+  fetch(fidApi()+'recordatorios',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({member_id:memberId,tipo:tipo,ref_id:refId})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ if(w) w.close(); toast(fidMensajeError(j.error)); fidCargarVencer(); return; }
+      if(w) w.location=j.enlace; else window.open(j.enlace,'_blank');
+      toast('Enlace abierto: queda como “Abierto en WhatsApp”.');
+      fidCargarVencer();
+    })
+    .catch(function(){ if(w) w.close(); toast('Error de red: el recordatorio no se registró.'); });
+}
+
+// ── Buscar cliente (teléfono, mínimo 6 dígitos) y su tarjeta ───────────────────
+function fidBuscarInput(val){
+  clearTimeout(_fidBusqTimer);
+  var d=String(val||'').replace(/\D/g,'');
+  var out=document.getElementById('fidBuscarRes');
+  if(!out) return;
+  if(d.length<6){ out.innerHTML=d.length?'<div class="fid-muted">Escribe al menos 6 dígitos.</div>':''; return; }
+  _fidBusqTimer=setTimeout(function(){
+    fetch(fidApi()+'buscar?q='+encodeURIComponent(d),{headers:getAuthHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if(!j.ok){ out.innerHTML='<div class="fid-muted">'+escHtml(j.error||'Error')+'</div>'; return; }
+        if(!j.clientes.length){ out.innerHTML='<div class="fid-muted">Sin coincidencias.</div>'; return; }
+        var ids=j.clientes.map(function(c){ return c.cliente_id; }).join(',');
+        return fetch(fidApi()+'clientes-estado?ids='+encodeURIComponent(ids),{headers:getAuthHeaders()})
+          .then(function(r){ return r.json(); })
+          .then(function(e){
+            out.innerHTML=j.clientes.map(function(c){
+              var st=(e.estado&&e.estado[c.cliente_id])||{inscrito:false};
+              var tarjeta=st.inscrito?('Sellos '+st.sellos_ciclo+'/'+st.sellos_requeridos):'No inscrito en fidelidad';
+              return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(c.nombre||'')+'</b><div class="fid-muted">Tel. ••••'+escHtml(c.ultimos4)+'</div></div><div class="fid-row-act"><span class="fid-muted">'+tarjeta+'</span></div></div>';
+            }).join('');
+          });
+      })
+      .catch(function(){ out.innerHTML='<div class="fid-muted">Error de red.</div>'; });
+  },250);
+}
+
+// ── QR para pantalla completa (se renueva segun la rotacion que informa el servidor) ───
+function fidMensajeQR(e){
+  var m={qr_no_configurado:'El código QR no está configurado en el servidor.',loyalty_desactivado:'La fidelidad está desactivada.',club_url_no_configurada:'Falta la dirección del club: configúrala en Administración.',config_incompleta:'Falta configuración del QR.'};
+  return m[e]||'No se pudo generar el código QR.';
+}
+function fidAbrirQR(){
+  var o=document.getElementById('fidQRFull'); if(!o) return;
+  o.style.display='flex';
+  fidWakeLock(true);
+  fidRefrescarQR();
+}
+function fidCerrarQR(){
+  var o=document.getElementById('fidQRFull'); if(o) o.style.display='none';
+  clearTimeout(_fidQRTimer); _fidQRTimer=null;
+  fidWakeLock(false);
+}
+function fidRefrescarQR(){
+  var svg=document.getElementById('fidQRSvg'), txt=document.getElementById('fidQRTxt');
+  clearTimeout(_fidQRTimer);
+  fetch(fidApi()+'qr',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var o=document.getElementById('fidQRFull');
+      if(!o||o.style.display!=='flex') return;   // closed meanwhile
+      if(!j.ok){ svg.innerHTML=''; txt.textContent=fidMensajeQR(j.error); return; }
+      svg.innerHTML=j.svg;
+      txt.textContent='Se renueva cada '+j.rotacion_seg+' s';
+      _fidQRTimer=setTimeout(fidRefrescarQR,Math.max(5,j.rotacion_seg-1)*1000);
+    })
+    .catch(function(){
+      var o=document.getElementById('fidQRFull');
+      if(!o||o.style.display!=='flex') return;
+      txt.textContent='Sin conexión: reintentando…';
+      _fidQRTimer=setTimeout(fidRefrescarQR,5000);
+    });
+}
+function fidWakeLock(on){
+  try{
+    if(on&&navigator.wakeLock){ navigator.wakeLock.request('screen').then(function(l){ _fidWake=l; }).catch(function(){}); }
+    else if(!on&&_fidWake){ _fidWake.release().catch(function(){}); _fidWake=null; }
+  }catch(e){}
+}
+
+// ── Configuracion (solo admin) ─────────────────────────────────────────────
+function fidCfgMsg(t){ var el=document.getElementById('fidCfgMsg'); if(el) el.textContent=t; }
+function fidCargarConfig(){
+  if(_panelRole!=='admin') return;
+  fetch(fidApi()+'config',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ fidCfgMsg(j.error||'No se pudo cargar la configuración.'); return; }
+      var c=j.config;
+      _fidConfigPrevia=c;
+      document.getElementById('fidCfgLoy').checked=!!c.loyalty_enabled;
+      document.getElementById('fidCfgRem').checked=!!c.reminders_enabled;
+      document.getElementById('fidCfgSellos').value=c.stamps_required;
+      document.getElementById('fidCfgDesc').value=c.discount_pct;
+      document.getElementById('fidCfgUrl').value=c.club_url||'';
+    })
+    .catch(function(){ fidCfgMsg('Error de red al cargar la configuración.'); });
+}
+function fidCfgCambios(){
+  var c=_fidConfigPrevia||{}, out={};
+  var loy=document.getElementById('fidCfgLoy').checked;
+  var rem=document.getElementById('fidCfgRem').checked;
+  var sel=Number(document.getElementById('fidCfgSellos').value);
+  var des=Number(document.getElementById('fidCfgDesc').value);
+  var url=String(document.getElementById('fidCfgUrl').value||'').trim();
+  if(loy!==!!c.loyalty_enabled) out.loyalty_enabled=loy;
+  if(rem!==!!c.reminders_enabled) out.reminders_enabled=rem;
+  if(sel!==Number(c.stamps_required)) out.stamps_required=sel;
+  if(des!==Number(c.discount_pct)) out.discount_pct=des;
+  if(url!==String(c.club_url||'')) out.club_url=url;
+  return out;
+}
+function fidGuardarConfig(confirmar){
+  var cambios=fidCfgCambios();
+  if(!Object.keys(cambios).length){ fidCfgMsg('No hay cambios que guardar.'); return; }
+  fetch(fidApi()+'config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({cambios:cambios,confirmar:!!confirmar})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(j.ok){
+        _fidConfigPrevia=j.config;
+        _fidUltimoAnterior=j.anterior;
+        document.getElementById('fidCfgUndoBtn').style.display='';
+        fidCfgMsg('Guardado. Antes: '+JSON.stringify(j.anterior));
+        return;
+      }
+      var grande=(j.errores||[]).filter(function(e){ return e.error==='cambio_grande_requiere_confirmacion'; })[0];
+      if(grande){
+        if(confirm('El descuento pasaría de '+grande.anterior+'% a '+grande.nuevo+'%. ¿Confirmas el cambio?')) fidGuardarConfig(true);
+        return;
+      }
+      fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||(j.error||'No se guardó.'));
+    })
+    .catch(function(){ fidCfgMsg('Error de red: no se guardó.'); });
+}
+function fidDeshacerConfig(){
+  if(!_fidUltimoAnterior) return;
+  if(!confirm('¿Volver a los valores anteriores?')) return;
+  fetch(fidApi()+'config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({cambios:_fidUltimoAnterior,confirmar:true})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(j.ok){ _fidConfigPrevia=j.config; _fidUltimoAnterior=null; document.getElementById('fidCfgUndoBtn').style.display='none'; fidCargarConfig(); fidCfgMsg('Deshecho.'); }
+      else fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||'No se deshizo.');
+    })
+    .catch(function(){ fidCfgMsg('Error de red: no se deshizo.'); });
+}
+
+// ── Clientes: estado de fidelidad de los clientes listados (resumen) ────────
+function fidClientesResumen(lista){
+  var el=document.getElementById('fidClientesResumen');
+  if(!el) return;
+  var ids=(lista||[]).map(function(c){ return c.id; }).filter(Boolean).slice(0,200);
+  if(!ids.length||_panelRole===null){ el.textContent=''; return; }
+  fetch(fidApi()+'clientes-estado?ids='+encodeURIComponent(ids.join(',')),{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ el.textContent=''; return; }
+      var ins=0, pend=0;
+      Object.keys(j.estado||{}).forEach(function(k){ var s=j.estado[k]; if(s.inscrito){ ins++; if(s.sellos_ciclo>0) pend++; } });
+      el.textContent='Fidelidad: '+ins+' inscritos · '+pend+' con sellos en curso';
+    })
+    .catch(function(){ el.textContent=''; });
+}
+
+// ── Checkout: linea de fidelidad a partir de la respuesta del servidor (campo `loyalty`) ───
+function fidTextoCheckout(l){
+  if(!l) return '';
+  switch(l.resultado){
+    case 'sello': return l.premio_emitido!=null?('Fidelidad: sello '+l.sellos_ciclo+'/'+l.sellos_requeridos+' · premio emitido'):('Fidelidad: sello '+l.sellos_ciclo+'/'+l.sellos_requeridos);
+    case 'dia_ya_sellado': return 'Fidelidad: ya tenía sello hoy';
+    case 'ya_sellado': return 'Fidelidad: esta venta ya tenía sello';
+    case 'canje': return 'Fidelidad: premio canjeado';
+    case 'no_miembro': return 'Fidelidad: cliente no inscrito';
+    case 'sin_cliente': return 'Fidelidad: sin cliente, no se sella';
+    case 'en_cola': return 'Fidelidad: sello en cola, se registrará';
+    case 'no_guardado': return 'Fidelidad: sello NO guardado, avisar a administración';
+    default: return '';
+  }
 }
 
 // ═══ INIT ════════════════════════════════════════════════
@@ -7583,6 +7885,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
         if(j.propina>0) msg+=' + prop $'+fmt(j.propina);
         if(j.productos_adjuntos&&j.productos_adjuntos.length>0) msg+=' + '+j.productos_adjuntos.length+' producto'+(j.productos_adjuntos.length!==1?'s':'');
         toast(msg);
+        var fidLinea=fidTextoCheckout(j.loyalty); if(fidLinea) toast(fidLinea);
         // Reflect the attached-product registros locally right away (same
         // rationale as the service registro below) — same source of truth
         // (registros), just N extra rows instead of one, each with its own
@@ -9136,6 +9439,7 @@ function panelLogin(){
     btn.disabled=false;btn.textContent='Entrar';
     if(!j.ok){errEl.textContent=mensajeErrorLogin(j);return;}
     _panelRole=j.role; _panelNombre=j.nombre;
+    fidAplicarRol();
     panelApplySession();
   })
   .catch(function(){btn.disabled=false;btn.textContent='Entrar';errEl.textContent='Error de conexión';});
@@ -10244,6 +10548,7 @@ function renderClientesPanel(){
       }
       renderClientesSummary(j.summary);
       _clientesCurrentList=j.clientes||[];
+      fidClientesResumen(_clientesCurrentList);
       renderClientesSorted();
     })
     .catch(function(){
@@ -10563,7 +10868,7 @@ setInterval(checkProximidadCitas, 25000);
     try{var _p=JSON.parse(atob(_jwt.split('.')[1]));_panelRole=_p.role||null;_panelNombre=_p.nombre||null;}
     catch(e){sessionStorage.removeItem('panelJwt');_jwt=null;}
   }
-  if(_jwt){ panelApplySession(); }
+  if(_jwt){ fidAplicarRol(); panelApplySession(); }
   else { document.getElementById('panelLoginOverlay').style.display='flex'; }
 })();
 </script>
