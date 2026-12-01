@@ -1437,6 +1437,11 @@
           <div id="fidManualOut" style="margin-top:8px"></div>
         </div>
         <div class="fid-card fid-full">
+          <div class="fid-h">Presencias por día (últimos 30 días)</div>
+          <p class="fid-p">Escaneadas (QR), manuales (entrada del personal), venta con sello y sin usar (llegó y no se cobró con sello). Solo cuenta; sin nombres ni teléfonos.</p>
+          <div id="fidHistorial"></div>
+        </div>
+        <div class="fid-card fid-full">
           <div class="fid-h">Por vencer <span id="fidCount" class="fid-badge">0</span></div>
           <p class="fid-p">Recordatorios por WhatsApp. Al abrir el enlace queda como <b>Abierto en WhatsApp</b>: no sabemos si el cliente lo recibió.</p>
           <div id="fidVencerList"></div>
@@ -2676,6 +2681,7 @@ function fidAplicarRol(){
   if(!puede) return;
   fidCargarVencer();
   fidCargarPresentes();
+  fidCargarHistorial();
   if(_panelRole==='admin') fidCargarConfig();
 }
 
@@ -2938,9 +2944,9 @@ function fidConLoyalty(ed, body, cb){
     .catch(function(){ cb(body); });
 }
 function fidModalPresencia(ed, presentes, cb){
-  var primer=String((ed&&ed.client_name)||'').trim().split(/\s+/)[0]||'';
   var filas=presentes.map(function(p,i){
-    var marca=primer && p.nombre && p.nombre.toLowerCase()===primer.toLowerCase() && i===presentes.findIndex(function(q){ return q.nombre.toLowerCase()===primer.toLowerCase(); });
+    // Pre-selected only when the queue customer and the presence are the same customer (identity). Never by first name.
+    var marca=!!(ed&&ed.cliente_id&&p.cliente_id&&p.cliente_id===ed.cliente_id);
     return fidOpcion('fidP', 'p:'+p.presencia_id, fidEsc2(p.nombre)+' · ••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' <span class="fid-muted">(manual)</span>':''), marca);
   }).join('');
   var sinNada=presentes.length===0?'<div class="fid-muted" style="margin:6px 0">Nadie ha registrado llegada hoy.</div>':'';
@@ -3003,6 +3009,23 @@ function fidElegirMismatch(j, cb){
     var v=(m.el.querySelector('input[name="fidM"]:checked')||{}).value;
     m.cerrar(v||null);
   });
+}
+
+
+// Historial de presencias: 30 días, solo cuentas (escaneadas, manuales, con sello, sin usar).
+function fidCargarHistorial(){
+  var box=document.getElementById('fidHistorial'); if(!box||!sessionStorage.getItem('panelJwt')) return;
+  fetch(fidApi()+'presencias/historial',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ box.innerHTML='<div class="fid-vac">No se pudo cargar el historial.</div>'; return; }
+      var n=function(v){ return '<td style="text-align:right;padding:6px 4px">'+Number(v)+'</td>'; };
+      var filas=j.dias.map(function(d){ return '<tr style="border-bottom:1px solid var(--border)"><td style="padding:6px 4px">'+fidFecha(d.dia)+'</td>'+n(d.escaneadas)+n(d.manuales)+n(d.consumidas)+n(d.sin_usar)+'</tr>'; }).join('');
+      box.innerHTML='<div style="overflow-x:auto"><table id="fidHistTabla" style="width:100%;border-collapse:collapse;font-size:13px;min-width:420px"><thead><tr style="border-bottom:2px solid var(--border)">'
+        +'<th style="text-align:left;padding:6px 4px">Día</th><th style="text-align:right;padding:6px 4px">Escaneadas</th><th style="text-align:right;padding:6px 4px">Manuales</th><th style="text-align:right;padding:6px 4px">Con sello</th><th style="text-align:right;padding:6px 4px">Sin usar</th>'
+        +'</tr></thead><tbody>'+filas+'</tbody></table></div>';
+    })
+    .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red.</div>'; });
 }
 
 // Fidelidad tab: presencias de hoy (sin sello todavía) y entrada manual con vista previa.
