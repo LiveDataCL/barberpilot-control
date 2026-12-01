@@ -2512,7 +2512,7 @@ function showTabById(id){
 // Desktop: abierto = capa sobre el tablero (no mueve el contenido). Estado guardado por navegador en
 // localStorage (try/catch). Sin dato guardado o sin localStorage = cerrado.
 // Movil (<=900px): cajon. No se guarda; cierra con el fondo, Escape o al elegir una opcion del panel.
-// Los iconos del rail llevan a su seccion y abren el panel (son clics, no hover).
+// Los iconos del rail no abren el panel. Con el panel abierto llevan a su seccion; cerrado, no hacen nada.
 var PL_OPEN_KEY='bp_sidebar_open_saulfino';
 var PL_DESKTOP_MQ=window.matchMedia('(min-width:901px)');
 function plEsDesktop(){ return PL_DESKTOP_MQ.matches; }
@@ -2536,11 +2536,12 @@ function plSincronizarAria(){
   btn.setAttribute('aria-expanded',abierto?'true':'false');
   btn.setAttribute('aria-label',abierto?'Cerrar panel lateral':'Abrir panel lateral');
 }
-// Icono del rail: lleva a la seccion y abre el panel para mostrarla.
+// Icono del rail: NO abre el panel (solo el boton #plToggle lo hace). Con el panel abierto lleva a su seccion;
+// con el panel cerrado no hace nada, porque la seccion esta oculta.
 function plRailFocus(sectionId){
+  if(!plEstaAbierto()) return;
   var sec=document.getElementById(sectionId);
   if(!sec) return;
-  togglePlPanel(true);
   sec.scrollIntoView({block:'nearest'});
   var target=sec.querySelector('button,input,[tabindex]');
   if(target) target.focus();
