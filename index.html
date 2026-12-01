@@ -46,10 +46,9 @@
   .sync-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
 
   /* LAYOUT */
-  .layout{display:grid;grid-template-columns:340px 1fr;min-height:calc(100vh - 62px)}
+  .layout{display:grid;grid-template-columns:60px 1fr;min-height:calc(100vh - 62px)}
   @media(max-width:900px){
     .layout{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-    .pl{height:auto;position:static;max-height:none;overflow-y:visible;border-right:none;border-bottom:1px solid var(--border)}
     .pr-panel{max-height:none}
     .hdr{flex-wrap:wrap;gap:6px}
     .hdr-title{font-size:13px}
@@ -70,30 +69,28 @@
     .kpi-bb-grid{grid-template-columns:1fr}
   }
 
-  /* PANEL IZQUIERDO — toggle colapsable (solo desktop, >900px; @media
-     900px/600px de arriba siguen mandando en mobile sin cambios).
-     Colapsado = rail de solo-iconos (~60px). El contenido real
-     (.pl-inner) nunca se restructura ni se remueve del DOM — al
-     colapsar solo se oculta, y reaparece como flyout (hover o
-     focus-within) anclado junto al rail, asi que ninguna accion del
-     checkout deja de ser clickeable/usable estando colapsado.
-     .pl-empuja (la pone plEmpujeActualizar mientras el foco esta DENTRO del panel): el panel se usa como expandido y EMPUJA el tablero
-     (el tablero se recalcula); con el mouse solo encima (hover) queda como flyout, siempre por encima de las tarjetas. */
+  /* PANEL IZQUIERDO (base; las reglas de abajo la sobrescriben) */
+  .pl{background:var(--surface);border-right:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;height:calc(100vh - 62px);position:sticky;top:62px;min-width:0}
+
+  /* PANEL IZQUIERDO — abre y cierra SOLO con #plToggle (boton real). El hover ya no abre nada.
+     Desktop (>900px): el rail de iconos (60px) siempre visible; abierto = capa sobre el tablero, sin mover el contenido.
+     Movil (<=900px): cajon que abre el boton, con fondo (.pl-backdrop); se cierra con el fondo, Escape o al elegir una opcion.
+     .pl-inner nunca se remueve del DOM: cerrado queda oculto (visibility) y fuera del orden de tabulacion. */
   .pl-toggle{display:none}
   .pl-rail{display:none}
+  .pl-backdrop{display:none}
   @media(min-width:901px){
-    .layout.pl-collapsed:not(.pl-empuja){grid-template-columns:60px 1fr}
-    .layout.pl-collapsed:not(.pl-empuja) .pl{overflow:visible;padding:12px 8px;z-index:90}   /* .pl is sticky = its own stacking context: without a z-index the flyout was painted BEHIND the positioned cards of the board */
-    .layout.pl-collapsed:not(.pl-empuja) .pl-rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:6px}
-    .layout.pl-collapsed:not(.pl-empuja) .pl-inner{
-      opacity:0;pointer-events:none;
+    .layout{grid-template-columns:60px 1fr}
+    .pl{overflow:visible;padding:12px 8px;z-index:90}
+    .pl-rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:6px}
+    .pl-inner{
+      visibility:hidden;opacity:0;
       position:absolute;top:0;left:60px;width:340px;height:calc(100vh - 62px);
       background:var(--surface);border:1px solid var(--border);
       border-radius:0 var(--rl) var(--rl) 0;box-shadow:0 8px 24px rgba(0,0,0,.18);
       padding:16px;overflow-y:auto;z-index:140;
     }
-    .layout.pl-collapsed:not(.pl-empuja) .pl:hover .pl-inner,
-    .layout.pl-collapsed:not(.pl-empuja) .pl:focus-within .pl-inner{opacity:1;pointer-events:auto}
+    .layout.pl-open .pl-inner{visibility:visible;opacity:1}
     .pl-rail-btn{
       position:relative;width:40px;height:40px;flex-shrink:0;
       border:1.5px solid var(--border);border-radius:var(--r);background:var(--surface2);
@@ -110,7 +107,7 @@
     .pl-rail-btn:hover::after,.pl-rail-btn:focus-visible::after{opacity:1}
     .pl-toggle{
       display:flex;align-items:center;justify-content:center;
-      position:fixed;top:50%;left:326px;transform:translateY(-50%);
+      position:fixed;top:50%;left:46px;transform:translateY(-50%);
       width:28px;height:28px;border-radius:50%;
       border:1.5px solid var(--border);background:var(--surface);
       color:var(--text2);cursor:pointer;z-index:150;
@@ -118,20 +115,37 @@
     }
     .pl-toggle:hover{border-color:var(--text);background:var(--soft);color:var(--text)}
     .pl-toggle:focus-visible{outline:2px solid var(--text);outline-offset:2px}
-    .layout.pl-collapsed:not(.pl-empuja) .pl-toggle{left:46px}
-    .pl-toggle-ico{font-size:11px;line-height:1;display:inline-block}
-    .layout.pl-collapsed:not(.pl-empuja) .pl-toggle-ico{transform:rotate(180deg)}
+    .pl-toggle-ico{font-size:11px;line-height:1;display:inline-block;transform:rotate(180deg)}
+    .layout.pl-open .pl-toggle-ico{transform:none}
+    .pl-toggle-txt{display:none}
   }
-  @media(min-width:901px) and (prefers-reduced-motion: no-preference){
-    .layout{transition:grid-template-columns .22s ease}
-    .pl-inner{transition:opacity .15s ease}
-    .pl-toggle{transition:left .22s ease,border-color .12s,background .12s}
-    .pl-toggle-ico{transition:transform .22s ease}
-    .pl-rail-btn::after{transition:opacity .12s}
+  @media(max-width:900px){
+    .pl{
+      position:fixed;top:0;left:0;bottom:0;height:100vh;height:100dvh;
+      width:min(340px,86vw);max-width:86vw;z-index:300;
+      background:var(--surface);border-right:1px solid var(--border);border-bottom:none;
+      padding:16px;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.22);
+      transform:translateX(-105%);visibility:hidden;
+      transition:transform .22s ease,visibility .22s;
+    }
+    .layout.pl-open .pl{transform:none;visibility:visible}
+    .pl-toggle{
+      display:flex;align-items:center;justify-content:center;gap:6px;
+      position:fixed;right:16px;bottom:16px;z-index:250;
+      height:44px;padding:0 16px;border-radius:22px;
+      border:1.5px solid var(--border);background:var(--surface);
+      color:var(--text);font-family:var(--sans);font-size:13px;font-weight:600;cursor:pointer;
+      box-shadow:0 2px 8px rgba(0,0,0,.18);
+    }
+    .pl-toggle:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+    .pl-toggle-ico{display:none}
+    .layout.pl-open .pl-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:290}
+  }
+  @media(prefers-reduced-motion: reduce){
+    .pl,.pl-inner,.pl-toggle,.pl-toggle-ico{transition:none !important}
   }
 
   /* PANEL IZQUIERDO */
-  .pl{background:var(--surface);border-right:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;height:calc(100vh - 62px);position:sticky;top:62px;min-width:0}
   .slbl{font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text3);margin-bottom:7px}
 
   .bgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
@@ -770,7 +784,8 @@
     </div>
     </div>
   </div>
-  <button class="pl-toggle" id="plToggle" type="button" aria-label="Colapsar panel lateral" aria-expanded="true" onclick="togglePlPanel()"><span class="pl-toggle-ico" aria-hidden="true">‹</span></button>
+  <div class="pl-backdrop" id="plBackdrop" aria-hidden="true" onclick="togglePlPanel(false)"></div>
+  <button class="pl-toggle" id="plToggle" type="button" aria-label="Abrir panel lateral" aria-expanded="false" aria-controls="plInner" onclick="togglePlPanel()"><span class="pl-toggle-ico" aria-hidden="true">‹</span><span class="pl-toggle-txt">Panel</span></button>
 
   <!-- DERECHA -->
   <div class="pr-panel">
@@ -2492,59 +2507,61 @@ function showTabById(id){
   _alAbrirPestana(id);
 }
 
-// ═══ PANEL IZQUIERDO COLAPSABLE (desktop) ═══════════════════
-// Colapsa/expande .pl sin desmontar su contenido: .pl-inner solo se
-// oculta (opacity+pointer-events, ver CSS), nunca se remueve del DOM,
-// asi que un check-in o venta de producto a medio llenar sigue intacto
-// al volver a expandir. Colapsado, .pl-inner reaparece como flyout al
-// hacer hover/focus sobre .pl (CSS :hover/:focus-within) — el rail de
-// iconos (#plRail) solo da acceso rapido con plRailFocus(), nunca es
-// la unica forma de llegar a un control. Preferencia en localStorage,
-// scoped por tenant (hardcoded 'saulfino' — este panel es single-tenant,
-// ver resto del archivo). El toggle mismo solo es visible en desktop
-// (>900px, ver CSS) asi que esto nunca compite con el stack de mobile.
-var PL_COLLAPSE_KEY='bp_sidebar_collapsed_saulfino';
-function togglePlPanel(){
-  var layout=document.querySelector('.layout');
-  if(!layout)return;
-  var collapsed=layout.classList.toggle('pl-collapsed');
-  plEmpujeActualizar();
-  try{ localStorage.setItem(PL_COLLAPSE_KEY, collapsed?'1':'0'); }catch(e){}
-  var btn=document.getElementById('plToggle');
-  if(btn){
-    btn.setAttribute('aria-expanded', collapsed?'false':'true');
-    btn.setAttribute('aria-label', collapsed?'Expandir panel lateral':'Colapsar panel lateral');
-  }
+// ═══ PANEL IZQUIERDO (desktop: rail + capa; movil: cajon) ═══════════════
+// El panel se abre y cierra SOLO con #plToggle. Ningun hover ni foco lo abre.
+// Desktop: abierto = capa sobre el tablero (no mueve el contenido). Estado guardado por navegador en
+// localStorage (try/catch). Sin dato guardado o sin localStorage = cerrado.
+// Movil (<=900px): cajon. No se guarda; cierra con el fondo, Escape o al elegir una opcion del panel.
+// Los iconos del rail no abren el panel. Con el panel abierto llevan a su seccion; cerrado, no hacen nada.
+var PL_OPEN_KEY='bp_sidebar_open_saulfino';
+var PL_DESKTOP_MQ=window.matchMedia('(min-width:901px)');
+function plEsDesktop(){ return PL_DESKTOP_MQ.matches; }
+function plEstaAbierto(){ var l=document.querySelector('.layout'); return !!(l&&l.classList.contains('pl-open')); }
+function plLeerPreferencia(){
+  try{ return localStorage.getItem(PL_OPEN_KEY)==='1'; }catch(e){ return false; }
 }
-// Rail de iconos (colapsado): lleva el foco al primer control de esa
-// seccion, lo que dispara el flyout via :focus-within (misma via que
-// usaria un usuario de teclado) y hace scroll si hiciera falta.
+function togglePlPanel(forzar){
+  var layout=document.querySelector('.layout');
+  if(!layout) return;
+  var abrir=(typeof forzar==='boolean')?forzar:!layout.classList.contains('pl-open');
+  layout.classList.toggle('pl-open',abrir);
+  if(plEsDesktop()){ try{ localStorage.setItem(PL_OPEN_KEY,abrir?'1':'0'); }catch(e){} }
+  plSincronizarAria();
+  if(!abrir && !plEsDesktop()){ var b=document.getElementById('plToggle'); if(b) b.focus(); }
+}
+function plSincronizarAria(){
+  var btn=document.getElementById('plToggle');
+  if(!btn) return;
+  var abierto=plEstaAbierto();
+  btn.setAttribute('aria-expanded',abierto?'true':'false');
+  btn.setAttribute('aria-label',abierto?'Cerrar panel lateral':'Abrir panel lateral');
+}
+// Icono del rail: NO abre el panel (solo el boton #plToggle lo hace). Con el panel abierto lleva a su seccion;
+// con el panel cerrado no hace nada, porque la seccion esta oculta.
 function plRailFocus(sectionId){
+  if(!plEstaAbierto()) return;
   var sec=document.getElementById(sectionId);
-  if(!sec)return;
+  if(!sec) return;
   sec.scrollIntoView({block:'nearest'});
   var target=sec.querySelector('button,input,[tabindex]');
-  if(target)target.focus();
+  if(target) target.focus();
 }
-// Colapsado: con el foco DENTRO del panel (se esta usando) el panel se comporta como expandido y empuja el tablero; con solo el mouse encima
-// queda como flyout por encima de las tarjetas. El retraso evita parpadeos cuando el foco pasa de un control a otro.
-function plEmpujeActualizar(){
-  var layout=document.querySelector('.layout'), pl=document.querySelector('.pl'); if(!layout||!pl) return;
-  layout.classList.toggle('pl-empuja',layout.classList.contains('pl-collapsed')&&pl.contains(document.activeElement));
-}
-document.addEventListener('focusin',function(e){ if(e.target&&e.target.closest&&e.target.closest('.pl')) plEmpujeActualizar(); });
-document.addEventListener('focusout',function(){ setTimeout(plEmpujeActualizar,120); });
+// Movil: elegir una opcion del panel cierra el cajon.
+document.addEventListener('click',function(e){
+  if(plEsDesktop()||!plEstaAbierto()) return;
+  var t=e.target&&e.target.closest?e.target.closest('#plInner .bbtn, #plInner .sitem, #plInner .pbtn'):null;
+  if(t) togglePlPanel(false);
+});
+// Movil: Escape cierra el cajon.
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&!plEsDesktop()&&plEstaAbierto()) togglePlPanel(false);
+});
 function initPlToggle(){
-  var wasCollapsed=false;
-  try{ wasCollapsed = localStorage.getItem(PL_COLLAPSE_KEY)==='1'; }catch(e){}
-  if(!wasCollapsed)return;
-  var layout=document.querySelector('.layout');
-  if(layout) layout.classList.add('pl-collapsed');
-  var btn=document.getElementById('plToggle');
-  if(btn){
-    btn.setAttribute('aria-expanded','false');
-    btn.setAttribute('aria-label','Expandir panel lateral');
-  }
+  // Desktop: el estado guardado. Movil: siempre cerrado al cargar.
+  togglePlPanel(plEsDesktop()&&plLeerPreferencia());
+  PL_DESKTOP_MQ.addEventListener('change',function(){
+    togglePlPanel(plEsDesktop()&&plLeerPreferencia());
+  });
 }
 
 // ═══ INIT ════════════════════════════════════════════════
