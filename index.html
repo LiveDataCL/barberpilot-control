@@ -673,6 +673,7 @@
     <div class="hdr-date" id="hDate"></div>
   </div>
 </header>
+<div id="vencHdr" role="status" style="display:none;padding:8px 16px;"></div>
 
 <div id="panelLoginOverlay">
   <div class="panel-login-card">
@@ -832,6 +833,7 @@
         <p class="muted" style="margin:0 0 14px;">Elige qué muestra la TV de la sala. Cada cambio queda registrado (quién, cuándo, de qué a qué).</p>
         <div id="tvEstado" style="font-size:1rem;margin-bottom:6px;"></div>
         <div id="tvAviso" style="font-size:0.95rem;"></div>
+        <div id="vencTv" style="font-size:0.95rem;margin-top:10px;"></div>
       </div>
       <div class="card-p" style="padding:14px 18px;margin-bottom:14px;">
         <div style="font-weight:700;margin-bottom:6px;">🔊 Sonido de llamados (este equipo)</div>
@@ -845,6 +847,18 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <input id="tvNuevoNombre" maxlength="80" placeholder="Nombre de la TV, ej. TV sala" style="padding:10px;font-size:1rem;min-width:240px;">
           <button type="button" onclick="tvCrear()" style="padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;">Añadir TV</button>
+        </div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid #e6e1d6;">
+          <div style="font-weight:700;margin-bottom:4px;">Vencimiento del modo desarrollador</div>
+          <div class="muted" style="font-size:0.9rem;margin-bottom:8px;">Fecha y hora en hora de Chile (America/Santiago). El panel avisa 7 días y 2 días antes, y pone en rojo cuando vence. Cada cambio queda registrado.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <select id="tvVenceDisp" aria-label="TV" style="padding:9px;font-size:1rem;min-width:200px;"></select>
+            <input id="tvVenceFecha" type="datetime-local" aria-label="Fecha y hora de vencimiento (hora de Chile)" style="padding:9px;font-size:1rem;">
+            <button type="button" onclick="vencGuardar()" style="padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;">Guardar vencimiento</button>
+            <button type="button" onclick="vencDeshacer()" style="padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;">Deshacer último cambio</button>
+            <button type="button" onclick="vencQuitar()" style="padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;">Quitar fecha</button>
+          </div>
+          <div id="tvVenceMsg" role="status" style="font-size:0.95rem;margin-top:8px;"></div>
         </div>
         <div id="tvToken" style="display:none;margin-top:12px;padding:12px;border:2px solid var(--brand-primary,#0E3B2E);border-radius:10px;"></div>
       </div>
@@ -3338,10 +3352,124 @@ function tvEntrar(){
   if(!_tvTimer) _tvTimer=setInterval(function(){ var p=document.getElementById('pTv'); if(p&&p.classList.contains('on')) tvCargar(); },15000);
 }
 function tvMensaje(txt){ var a=document.getElementById('tvAviso'); a.textContent=txt||''; }
+// ── Vencimiento del modo desarrollador de cada TV ─────────────────────────────
+// Solo el administrador cambia la fecha; administrador y encargado la ven. La hora que se escribe es la de Chile
+// (America/Santiago). El servidor guarda la fecha en UTC y audita cada cambio con el valor anterior.
+var VENCE_AVISO_DIAS=7, VENCE_URGENTE_DIAS=2;
+var VENCE_ERR={vence_en_el_pasado:'la fecha ya pasó',vence_fuera_de_rango:'más de 120 días: revisa el año',vence_invalido:'fecha inválida',dispositivo_no_encontrado:'la TV no existe',id_invalido:'TV inválida'};
+var VENCE_ORDEN={vencida:0,urgente:1,aviso:2,sin:3,ok:4};
+var VENCE_COLOR={vencida:'background:#b3261e;color:#fff;',urgente:'background:#b3261e;color:#fff;',aviso:'background:#f2b84b;color:#1a1916;',sin:'background:#fff3cd;color:#5a4300;',ok:'background:#eef6ef;color:#1a1916;'};
+var _vencTimer=null;
+function vencRol(){ var r=tvRolActual(); return (r==='admin'||r==='encargado')?r:''; }
+function vencFmt(iso){ return new Date(iso).toLocaleString('es-CL',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
+// Reloj de pared de Chile en un instante, como milisegundos UTC (para calcular el desfase).
+function vencPartesChile(t){
+  var p=new Intl.DateTimeFormat('en-US',{timeZone:'America/Santiago',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(t)), o={};
+  p.forEach(function(x){ o[x.type]=x.value; });
+  return Date.UTC(+o.year,+o.month-1,+o.day,+o.hour,+o.minute,+o.second);
+}
+// 'YYYY-MM-DDTHH:mm' en hora de Chile -> ISO UTC. Devuelve null si el texto no es una fecha y hora.
+function vencChileAIso(local){
+  var m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local||''); if(!m) return null;
+  var wall=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);
+  var t1=wall-(vencPartesChile(wall)-wall);
+  var t2=wall-(vencPartesChile(t1)-t1);
+  if(!isFinite(t2)) return null;
+  return new Date(t2).toISOString();
+}
+// Estado de una TV: sin fecha (aviso), vencida (rojo), urgente (<2 días, rojo), aviso (<=7 días), ok.
+function vencEstado(d){
+  var v=d.dev_mode_vence_at;
+  if(!v) return {nivel:'sin',texto:'sin fecha de vencimiento del modo desarrollador: el administrador debe anotarla'};
+  var ms=new Date(v).getTime()-Date.now();
+  if(ms<=0) return {nivel:'vencida',texto:'TV sin launcher: reinstalar (el modo desarrollador venció el '+vencFmt(v)+')'};
+  var dias=Math.floor(ms/864e5);
+  var cuanto=dias>=1?('vence en '+dias+(dias===1?' día':' días')):('vence en '+Math.max(1,Math.floor(ms/36e5))+' h');
+  if(ms<VENCE_URGENTE_DIAS*864e5) return {nivel:'urgente',texto:cuanto+' ('+vencFmt(v)+')'};
+  if(ms<=VENCE_AVISO_DIAS*864e5) return {nivel:'aviso',texto:cuanto+' ('+vencFmt(v)+')'};
+  return {nivel:'ok',texto:'vence el '+vencFmt(v)};
+}
+function vencLinea(f){
+  var l=document.createElement('div');
+  l.style.cssText='padding:5px 10px;border-radius:6px;margin:3px 0;'+VENCE_COLOR[f.e.nivel];
+  l.textContent=(f.e.nivel==='ok'?'📺 ':'⚠️ ')+f.d.nombre+': '+f.e.texto;
+  return l;
+}
+function vencPintar(){
+  var mostrar=!!(tvHabilitado()&&vencRol());
+  var filas=(_tvDatos||[]).filter(function(d){ return !d.revocado_at; }).map(function(d){ return {d:d,e:vencEstado(d)}; });
+  var hdr=document.getElementById('vencHdr');
+  if(hdr){
+    hdr.textContent='';
+    var alertas=filas.filter(function(f){ return f.e.nivel!=='ok'; }).sort(function(a,b){ return VENCE_ORDEN[a.e.nivel]-VENCE_ORDEN[b.e.nivel]; });
+    alertas.forEach(function(f){ hdr.appendChild(vencLinea(f)); });
+    hdr.style.display=(mostrar&&alertas.length)?'':'none';
+  }
+  var tv=document.getElementById('vencTv');
+  if(tv){
+    tv.textContent='';
+    if(mostrar) filas.forEach(function(f){ tv.appendChild(vencLinea(f)); });
+  }
+  var sel=document.getElementById('tvVenceDisp');
+  if(sel){
+    var prev=sel.value; sel.textContent='';
+    filas.forEach(function(f){ var o=document.createElement('option'); o.value=String(f.d.id); o.textContent=f.d.nombre; sel.appendChild(o); });
+    if(prev) sel.value=prev;
+  }
+}
+// Si no se puede leer, el aviso no desaparece en silencio: se muestra que falta el dato.
+function vencFallo(){
+  var hdr=document.getElementById('vencHdr'); if(!hdr||!tvHabilitado()||!vencRol()) return;
+  hdr.textContent='';
+  hdr.appendChild(vencLinea({d:{nombre:'Vencimiento'},e:{nivel:'sin',texto:'no se pudo leer la fecha de las TV; se reintenta cada 30 segundos'}}));
+  hdr.style.display='';
+}
+function vencRefrescar(){
+  if(!tvHabilitado()||!vencRol()) return;
+  fetch(API_URL+'/api/tv/dispositivos',{headers:{'Authorization':'Bearer '+sesionToken()},cache:'no-store'})
+    .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+    .then(function(j){ _tvDatos=j.dispositivos||[]; vencPintar(); })
+    .catch(vencFallo);
+}
+function vencMsg(t){ var m=document.getElementById('tvVenceMsg'); if(m) m.textContent=t||''; }
+function vencSel(){ var s=document.getElementById('tvVenceDisp'); if(!s) return null; return (_tvDatos||[]).filter(function(x){ return String(x.id)===s.value; })[0]||null; }
+function vencEnviar(id,valor,etiqueta){
+  vencMsg('Guardando…');
+  fetch(API_URL+'/api/tv/dispositivos/'+id+'/vencimiento-dev',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+sesionToken()},body:JSON.stringify({vence_at:valor})})
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok,j:j}; }); })
+    .then(function(x){
+      if(!x.ok) throw new Error(VENCE_ERR[x.j&&x.j.error]||('error '+((x.j&&x.j.error)||'desconocido')));
+      vencMsg(x.j.cambio?('Guardado: '+etiqueta+'. Cambio registrado.'):'Sin cambios: ya estaba así.');
+      vencRefrescar();
+    })
+    .catch(function(e){ vencMsg('No se guardó ('+e.message+').'); });
+}
+function vencGuardar(){
+  var d=vencSel(); if(!d){ vencMsg('No hay TV seleccionada.'); return; }
+  var iso=vencChileAIso(document.getElementById('tvVenceFecha').value);
+  if(!iso){ vencMsg('Escribe la fecha y la hora (hora de Chile).'); return; }
+  if(!confirm('¿Guardar el vencimiento del modo desarrollador de "'+d.nombre+'" para el '+vencFmt(iso)+' (hora de Chile)?')) return;
+  vencEnviar(d.id,iso,d.nombre+' · vence el '+vencFmt(iso));
+}
+function vencDeshacer(){
+  var d=vencSel(); if(!d){ vencMsg('No hay TV seleccionada.'); return; }
+  if(!d.dev_mode_vence_cambios){ vencMsg('No hay cambios anteriores que deshacer en "'+d.nombre+'".'); return; }
+  var prev=d.dev_mode_vence_previo_at;
+  if(!confirm('¿Deshacer el último cambio de "'+d.nombre+'"? Volverá a: '+(prev?vencFmt(prev):'sin fecha')+'.')) return;
+  vencEnviar(d.id,prev||null,d.nombre+' · deshecho: '+(prev?'vence el '+vencFmt(prev):'sin fecha'));
+}
+function vencQuitar(){
+  var d=vencSel(); if(!d){ vencMsg('No hay TV seleccionada.'); return; }
+  if(!confirm('¿Quitar la fecha de "'+d.nombre+'"? Sin fecha, el panel muestra un aviso.')) return;
+  vencEnviar(d.id,null,d.nombre+' · sin fecha');
+}
+setTimeout(vencRefrescar,1500);
+if(!_vencTimer) _vencTimer=setInterval(vencRefrescar,30000);
+
 function tvCargar(){
   fetch(API_URL+'/api/tv/dispositivos',{headers:{'Authorization':'Bearer '+sesionToken()},cache:'no-store'})
     .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-    .then(function(j){ _tvDatos=j.dispositivos||[]; tvPintar(); })
+    .then(function(j){ _tvDatos=j.dispositivos||[]; tvPintar(); vencPintar(); })
     .catch(function(e){ tvMensaje('No se pudo leer el estado de las TV ('+e.message+'). Se muestra lo último conocido.'); });
 }
 function tvHace(iso){ var s=Math.max(0,Math.round((Date.now()-new Date(iso).getTime())/1000)); return s<90?('hace '+s+' s'):('hace '+Math.round(s/60)+' min'); }
