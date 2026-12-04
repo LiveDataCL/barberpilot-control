@@ -3378,15 +3378,20 @@ function vencChileAIso(local){
   return new Date(t2).toISOString();
 }
 // Estado de una TV: sin fecha (aviso), vencida (rojo), urgente (<2 días, rojo), aviso (<=7 días), ok.
+// El tiempo restante lo calcula el SERVIDOR (dev_mode_restante_s) en el momento de la lectura; el panel solo
+// descuenta lo que pasó desde que llegó la respuesta. Así no depende del reloj del equipo que mira el panel.
+function vencMarcar(lista){ var t=Date.now(); (lista||[]).forEach(function(d){ d._recibido=t; }); }
 function vencEstado(d){
+  if(!('dev_mode_vence_at' in d)) return {nivel:'sin',texto:'el servidor no envía la fecha de vencimiento (API sin actualizar)'};
+  if(!d.dev_mode_vence_at) return {nivel:'sin',texto:'sin fecha de vencimiento del modo desarrollador: el administrador debe anotarla'};
+  if(typeof d.dev_mode_restante_s!=='number') return {nivel:'sin',texto:'el servidor no envió el tiempo restante (API sin actualizar)'};
   var v=d.dev_mode_vence_at;
-  if(!('dev_mode_vence_at' in d)) return {nivel:'sin',texto:'el servidor no envía la fecha de vencimiento (API sin actualizar)'}; if(!v) return {nivel:'sin',texto:'sin fecha de vencimiento del modo desarrollador: el administrador debe anotarla'};
-  var ms=new Date(v).getTime()-Date.now();
-  if(ms<=0) return {nivel:'vencida',texto:'TV sin launcher: reinstalar (el modo desarrollador venció el '+vencFmt(v)+')'};
-  var dias=Math.floor(ms/864e5);
-  var cuanto=dias>=1?('vence en '+dias+(dias===1?' día':' días')):('vence en '+Math.max(1,Math.floor(ms/36e5))+' h');
-  if(ms<VENCE_URGENTE_DIAS*864e5) return {nivel:'urgente',texto:cuanto+' ('+vencFmt(v)+')'};
-  if(ms<=VENCE_AVISO_DIAS*864e5) return {nivel:'aviso',texto:cuanto+' ('+vencFmt(v)+')'};
+  var seg=d.dev_mode_restante_s-((Date.now()-(d._recibido||Date.now()))/1000);
+  if(seg<=0) return {nivel:'vencida',texto:'TV sin launcher: reinstalar (el modo desarrollador venció el '+vencFmt(v)+')'};
+  var dias=Math.floor(seg/86400);
+  var cuanto=dias>=1?('vence en '+dias+(dias===1?' día':' días')):('vence en '+Math.max(1,Math.floor(seg/3600))+' h');
+  if(seg<VENCE_URGENTE_DIAS*86400) return {nivel:'urgente',texto:cuanto+' ('+vencFmt(v)+')'};
+  if(seg<=VENCE_AVISO_DIAS*86400) return {nivel:'aviso',texto:cuanto+' ('+vencFmt(v)+')'};
   return {nivel:'ok',texto:'vence el '+vencFmt(v)};
 }
 function vencLinea(f){
@@ -3428,7 +3433,7 @@ function vencRefrescar(){
   if(!tvHabilitado()||!vencRol()) return;
   fetch(API_URL+'/api/tv/dispositivos',{headers:{'Authorization':'Bearer '+sesionToken()},cache:'no-store'})
     .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-    .then(function(j){ _tvDatos=j.dispositivos||[]; vencPintar(); })
+    .then(function(j){ _tvDatos=j.dispositivos||[]; vencMarcar(_tvDatos); vencPintar(); })
     .catch(vencFallo);
 }
 function vencMsg(t){ var m=document.getElementById('tvVenceMsg'); if(m) m.textContent=t||''; }
@@ -3469,7 +3474,7 @@ if(!_vencTimer) _vencTimer=setInterval(vencRefrescar,30000);
 function tvCargar(){
   fetch(API_URL+'/api/tv/dispositivos',{headers:{'Authorization':'Bearer '+sesionToken()},cache:'no-store'})
     .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
-    .then(function(j){ _tvDatos=j.dispositivos||[]; tvPintar(); vencPintar(); })
+    .then(function(j){ _tvDatos=j.dispositivos||[]; vencMarcar(_tvDatos); tvPintar(); vencPintar(); })
     .catch(function(e){ tvMensaje('No se pudo leer el estado de las TV ('+e.message+'). Se muestra lo último conocido.'); });
 }
 function tvHace(iso){ var s=Math.max(0,Math.round((Date.now()-new Date(iso).getTime())/1000)); return s<90?('hace '+s+' s'):('hace '+Math.round(s/60)+' min'); }
