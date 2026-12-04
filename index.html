@@ -3380,7 +3380,7 @@ function vencChileAIso(local){
 // Estado de una TV: sin fecha (aviso), vencida (rojo), urgente (<2 días, rojo), aviso (<=7 días), ok.
 function vencEstado(d){
   var v=d.dev_mode_vence_at;
-  if(!v) return {nivel:'sin',texto:'sin fecha de vencimiento del modo desarrollador: el administrador debe anotarla'};
+  if(!('dev_mode_vence_at' in d)) return {nivel:'sin',texto:'el servidor no envía la fecha de vencimiento (API sin actualizar)'}; if(!v) return {nivel:'sin',texto:'sin fecha de vencimiento del modo desarrollador: el administrador debe anotarla'};
   var ms=new Date(v).getTime()-Date.now();
   if(ms<=0) return {nivel:'vencida',texto:'TV sin launcher: reinstalar (el modo desarrollador venció el '+vencFmt(v)+')'};
   var dias=Math.floor(ms/864e5);
