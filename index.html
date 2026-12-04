@@ -3381,18 +3381,26 @@ function vencChileAIso(local){
 // El tiempo restante lo calcula el SERVIDOR (dev_mode_restante_s) en el momento de la lectura; el panel solo
 // descuenta lo que pasó desde que llegó la respuesta. Así no depende del reloj del equipo que mira el panel.
 function vencMarcar(lista){ var t=Date.now(); (lista||[]).forEach(function(d){ d._recibido=t; }); }
+// Fecha en hora de Chile, formato dd-mm-aaaa, hh:mm (ejemplo: 15-01-2027, 05:00).
+function vencFmtCorto(iso){
+  var p=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(iso)), o={};
+  p.forEach(function(x){ o[x.type]=x.value; });
+  return o.day+'-'+o.month+'-'+o.year+', '+o.hour+':'+o.minute;
+}
+// Cuánto falta: días completos, o horas si faltan menos de un día.
+function vencFaltan(seg){
+  var dias=Math.floor(seg/86400);
+  return dias>=1?('faltan '+dias+(dias===1?' día':' días')):('faltan '+Math.max(1,Math.floor(seg/3600))+' h');
+}
 function vencEstado(d){
   if(!('dev_mode_vence_at' in d)) return {nivel:'sin',texto:'el servidor no envía la fecha de vencimiento (API sin actualizar)'};
   if(!d.dev_mode_vence_at) return {nivel:'sin',texto:'sin fecha de vencimiento del modo desarrollador: el administrador debe anotarla'};
   if(typeof d.dev_mode_restante_s!=='number') return {nivel:'sin',texto:'el servidor no envió el tiempo restante (API sin actualizar)'};
   var v=d.dev_mode_vence_at;
   var seg=d.dev_mode_restante_s-((Date.now()-(d._recibido||Date.now()))/1000);
-  if(seg<=0) return {nivel:'vencida',texto:'TV sin launcher: reinstalar (el modo desarrollador venció el '+vencFmt(v)+')'};
-  var dias=Math.floor(seg/86400);
-  var cuanto=dias>=1?('vence en '+dias+(dias===1?' día':' días')):('vence en '+Math.max(1,Math.floor(seg/3600))+' h');
-  if(seg<VENCE_URGENTE_DIAS*86400) return {nivel:'urgente',texto:cuanto+' ('+vencFmt(v)+')'};
-  if(seg<=VENCE_AVISO_DIAS*86400) return {nivel:'aviso',texto:cuanto+' ('+vencFmt(v)+')'};
-  return {nivel:'ok',texto:'vence el '+vencFmt(v)};
+  if(seg<=0) return {nivel:'vencida',texto:'TV sin launcher: reinstalar (el modo desarrollador venció el '+vencFmtCorto(v)+')'};
+  var nivel=seg<VENCE_URGENTE_DIAS*86400?'urgente':(seg<=VENCE_AVISO_DIAS*86400?'aviso':'ok');
+  return {nivel:nivel,texto:'vence el '+vencFmtCorto(v)+' · '+vencFaltan(seg)};
 }
 function vencLinea(f){
   var l=document.createElement('div');
