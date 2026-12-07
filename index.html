@@ -2886,6 +2886,7 @@ function fidClientesResumen(lista){
 // ── Checkout: linea de fidelidad a partir de la respuesta del servidor (campo `loyalty`) ───
 function fidTextoCheckout(l){
   if(!l) return '';
+  if(l.mensaje) return 'Fidelidad: '+l.mensaje;   // texto del servidor: resultados que nunca deben quedar en silencio
   switch(l.resultado){
     case 'sello': return l.premio_emitido!=null?('Fidelidad: sello '+l.sellos_ciclo+'/'+l.sellos_requeridos+' · premio emitido'):('Fidelidad: sello '+l.sellos_ciclo+'/'+l.sellos_requeridos);
     case 'dia_ya_sellado': return 'Fidelidad: ya tenía sello hoy';
