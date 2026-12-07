@@ -1706,7 +1706,7 @@ var _BORR_KEY='bp_borradores_cierre';
 var _borr={};
 try{ _borr=JSON.parse(sessionStorage.getItem(_BORR_KEY)||'{}')||{}; }catch(e){ _borr={}; }
 function borrPersistir(){ try{ sessionStorage.setItem(_BORR_KEY,JSON.stringify(_borr)); }catch(e){} }
-function borrClave(id){ var m=/^(prc|pago|prop)-(?:sala|sillas)-(\d+)$/.exec(id||''); return m?m[1]+'-'+m[2]:null; }
+function borrClave(id){ var m=/^(svc|prc|pago|prop)-(?:sala|sillas)-(\d+)$/.exec(id||''); return m?m[1]+'-'+m[2]:null; }
 function borrCapturar(ev){
   var el=ev&&ev.target, k=el&&borrClave(el.id);
   if(!k) return;
@@ -1716,7 +1716,7 @@ document.addEventListener('input',borrCapturar);
 document.addEventListener('change',borrCapturar);
 function borrRestaurar(){
   Object.keys(_borr).forEach(function(k){
-    var m=/^(prc|pago|prop)-(\d+)$/.exec(k); if(!m) return;
+    var m=/^(svc|prc|pago|prop)-(\d+)$/.exec(k); if(!m) return;
     ['sala','sillas'].forEach(function(ctx){
       var el=document.getElementById(m[1]+'-'+ctx+'-'+m[2]);
       if(!el||el.value===_borr[k]) return;
@@ -2023,7 +2023,8 @@ function pruneOutbox(){
   var pending = arr.filter(function(i){ return i.status==='pending'||i.status==='error'; });
   var sent    = arr.filter(function(i){ return i.status==='sent' && new Date(i.sent_at).getTime()>cutoff; });
   if(sent.length>200) sent=sent.slice(-200);
-  writeOutbox(pending.concat(sent));
+  var rejected= arr.filter(function(i){ return i.status==='rejected' && new Date(i.created_at).getTime()>cutoff-6*24*60*60*1000; });   // a week, as a trace
+  writeOutbox(pending.concat(sent, rejected));
 }
 
 function updateSyncBadge(){
@@ -2045,6 +2046,41 @@ function updateSyncBadge(){
   }
 }
 
+// POST /registros refuses a direct sale that would walk around a customer on today's list (charged from Sillas or the
+// panel, where the stamp is added). 'confirmar_otro_cliente' is a question; the other two are final.
+var VENTA_RECHAZADA_POR_COLA={cliente_en_cola:true,cobrar_desde_sillas:true,confirmar_otro_cliente:true};
+function ventaRechazadaPorCola(item, j, porEnviar){
+  var v=item.payload||{};
+  var venta=(v.bnom||v.bid||'')+' · '+(v.snom||'')+' · $'+fmt(v.precio||0)+' · '+(v.hora||'');
+  if(j.error==='confirmar_otro_cliente'&&window.confirm('Esta venta todavía NO se guardó:\n'+venta+'\n\n'+(j.detalle||'')+'\n\nAceptar = es otro cliente, guardarla.\nCancelar = no guardarla.')){
+    var copia=Object.assign({}, item, {payload:Object.assign({}, v, {otro_cliente:true})});
+    updateOutboxItem(item.idempotency_key,{payload:copia.payload});
+    porEnviar.push(copia);
+    return;
+  }
+  updateOutboxItem(item.idempotency_key,{status:'rejected',last_error:j.error});
+  regs=regs.filter(function(x){ return x.id!==v.id; });
+  guardar();
+  renderAll();
+  window.alert('Venta NO registrada:\n'+venta+'\n\n'+(j.detalle||'')+'\n\nSi se imprimió un ticket de esta venta, no vale.');
+}
+// Before a direct sale: is the customer in that barber's chair one who scanned in? cb(false) = go on, cb(true) = go on,
+// the person confirmed it is another customer. cb(null) = cancelled. No answer = go on (the server checks again).
+function revisarSillaEscaneada(b, cb){
+  if(!API_URL||!sessionStorage.getItem('panelJwt')) return cb(false);
+  var corte=window.AbortController?new AbortController():null;
+  var t=corte?setTimeout(function(){ corte.abort(); },4000):null;
+  fetch(API_URL+'/queue/control',{headers:getAuthHeaders(),signal:corte?corte.signal:undefined})
+    .then(function(r){ return r.json(); })
+    .catch(function(){ return null; })
+    .then(function(j){
+      if(t) clearTimeout(t);
+      var sv=j&&j.barberos&&j.barberos[b.id]&&j.barberos[b.id].enServicio;
+      if(!sv||sv.origin!=='qr_scan') return cb(false);
+      if(window.confirm(sv.client_name+' está en la silla de '+b.nombre+' y se anotó escaneando.\n\nSi es esa persona: Cancelar, y cóbrala desde Sillas o Sala (ahí suma su sello).\n\nAceptar = esta venta es de OTRO cliente.')) return cb(true);
+      cb(null);
+    });
+}
 function drainOutbox(){
   if(_draining||!API_URL) return;
   var arr = readOutbox();
@@ -2070,6 +2106,13 @@ function drainOutbox(){
           attempts:(item.attempts||0)+1,
           last_error:'HTTP '+res.status
         });
+        if(res.status===422&&item.endpoint==='/registros'){
+          return res.json().catch(function(){ return null; }).then(function(j){
+            if(j&&VENTA_RECHAZADA_POR_COLA[j.error]) ventaRechazadaPorCola(item, j, toSend);
+            updateSyncBadge();
+            next();
+          });
+        }
       }
       updateSyncBadge();
       next();
@@ -3404,7 +3447,19 @@ function chkBtn(){
 }
 
 // ═══ REGISTRAR ═══════════════════════════════════════════
+var _revisandoVenta=false;   // a second click while the chair is being checked must not sell twice
 function registrar(){
+  if(!sel.b||!sel.s||!sel.p||_revisandoVenta)return;
+  var barbero=find(BB,sel.b), elegido=[sel.b,sel.s,sel.p,sel.propina||0].join('|');
+  _revisandoVenta=true;
+  revisarSillaEscaneada(barbero, function(otroCliente){
+    _revisandoVenta=false;
+    if(otroCliente===null) return;
+    if([sel.b,sel.s,sel.p,sel.propina||0].join('|')!==elegido) return;   // the form changed while checking
+    _registrarVenta(otroCliente);
+  });
+}
+function _registrarVenta(otroCliente){
   if(!sel.b||!sel.s||!sel.p)return;
   var b=find(BB,sel.b),p=sel.p;
   var s=find(SS,sel.s);
@@ -3441,6 +3496,7 @@ function registrar(){
     ts:now.getTime()
   };
   // Calcular número de servicio y acumulados para este barbero
+  if(otroCliente) r.otro_cliente=true;
   var svcAnteriores = regs.filter(function(x){ return x.bid === r.bid; });
   r.numServicio = svcAnteriores.length + 1;
 
@@ -7832,7 +7888,30 @@ function salaCheckin(){
     bebida=bebidaSel;
   }
 
-  _doCheckin(nombre, bid, svc, tel, bebida, bebidaEsOtro);
+  salaRevisarEscaneo(tel, function(otraPersona){
+    _doCheckin(nombre, bid, svc, tel, bebida, bebidaEsOtro, otraPersona);
+  });
+}
+// cb(false) = go on (the server reuses the row of a scan) · cb(true) = another person · no call = cancelled.
+// A failed lookup goes on: the server's own answer to a repeated phone is to reuse, never to duplicate.
+function salaRevisarEscaneo(tel, cb){
+  if(!tel||!sessionStorage.getItem('panelJwt')) return cb(false);
+  fetch(API_URL+'/queue/control/abierta-hoy?phone='+encodeURIComponent(tel),{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .catch(function(){ return null; })
+    .then(function(j){
+      if(!j||!j.ok||!j.por_escaneo) return cb(false);
+      var contenido='<div class="fid-muted" style="margin-bottom:8px">Ese teléfono ya está en la lista por escaneo: <b>'+fidEsc2(j.nombre||'—')+'</b>.</div>'
+        +fidOpcion('colaQ','misma','Es la misma persona: actualizar su turno con este barbero y servicio',true)
+        +fidOpcion('colaQ','otra','Es otra persona: anotarla aparte, sin teléfono',false)
+        +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="colaQOk" type="button">Anotar</button><button class="fid-btn ghost" id="colaQNo" type="button">Cancelar</button></div>';
+      var m=fidModalAbrir('Ya está en la lista', contenido, function(v){ if(v) cb(v==='otra'); });
+      m.el.querySelector('#colaQNo').addEventListener('click',function(){ m.cerrar(null); });
+      m.el.querySelector('#colaQOk').addEventListener('click',function(){
+        var v=(m.el.querySelector('input[name="colaQ"]:checked')||{}).value;
+        m.cerrar(v||null);
+      });
+    });
 }
 
 // "Primer disponible" ranks free barbers by their last sale today, so it
@@ -7876,20 +7955,21 @@ function _resolverPrimerDisponible(callback){
   });
 }
 
-function _doCheckin(nombre, bid, svc, tel, bebida, bebidaEsOtro){
+function _doCheckin(nombre, bid, svc, tel, bebida, bebidaEsOtro, otraPersona){
   fetch(API_URL+'/queue/control/checkin',{
     method:'POST',headers:getJsonAuthHeaders(),
-    body:JSON.stringify({client_name:nombre,phone:tel||null,bid:bid,service:svc,bebida:bebida||null,bebida_es_otro:!!bebidaEsOtro})
+    body:JSON.stringify({client_name:nombre,phone:tel||null,bid:bid,service:svc,bebida:bebida||null,bebida_es_otro:!!bebidaEsOtro,otra_persona:otraPersona===true?true:undefined})
   }).then(function(r){return r.json();})
     .then(function(j){
-      if(!j.ok){toast('Error: '+(j.error||'sin respuesta'));return;}
+      if(!j.ok){toast('Error: '+(j.detalle||j.error||'sin respuesta'));return;}
       var nb=bid==='any'?'sala de espera':(BB.find(function(b){return b.id===bid;})||{}).nombre||bid;
       var waitLbl=bid==='any'?'esperando barbero':'~'+j.estimated_wait_min+' min';
-      toast('✓ '+nombre+' en '+nb+' · '+waitLbl);
+      if(j.reutilizada) toast('✓ '+nombre+' ya estaba en la lista (escaneo): se actualizó su turno'+(j.resolved_barber_name?' con '+j.resolved_barber_name:''));
+      else toast('✓ '+nombre+' en '+nb+' · '+waitLbl);
       // Make this client searchable in the phone-autocomplete index right
       // away, without waiting for the 10min background refresh. No last-visit
       // fields yet — those only exist once the service is actually closed.
-      if(j.cliente_id && tel) salaActualizarIndiceCliente({ id:j.cliente_id, nombre:nombre, telefono:tel });
+      if(j.cliente_id && tel && !j.reutilizada) salaActualizarIndiceCliente({ id:j.cliente_id, nombre:nombre, telefono:tel });
       document.getElementById('sala-tel').value='';
       var salaNombreEl=document.getElementById('sala-nombre');
       salaNombreEl.readOnly=false;
@@ -7943,6 +8023,47 @@ function salaActualizarTotalCard(ctx,q){
   var ed=_salaEditorData[q]||{};
   el.textContent='Total a cobrar: $'+fmt((parseInt(p.value)||0)+salaSumaProductos(ed.productosAdjuntos));
 }
+// A customer who joined the list by scanning the code of the shop has no service yet. The label is the server's
+// (barberpilot-api services/loyalty/cola.js): it is never a sale, so the closing must name a real service.
+function esSinServicio(s){ return String(s==null?'':s).trim().toLowerCase()==='por definir'; }
+function colaInsignias(e){
+  var est='display:inline-block;margin-left:5px;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;vertical-align:middle;';
+  var h='';
+  if(e&&e.origin==='qr_scan') h+='<span style="'+est+'background:#1a1916;color:#fff" title="Se anotó escaneando el código del local">QR</span>';
+  if(e&&e.preferred_barber) h+='<span style="'+est+'background:#fef3c7;color:#92400e">Prefiere: '+escHtml(e.preferred_barber)+'</span>';
+  return h;
+}
+function colaBtnNoSePresento(e){
+  if(!e||e.origin!=='qr_scan') return '';
+  return '<button type="button" onclick="salaNoSePresento('+Number(e.queue_id)+')" title="Se fue sin atenderse: no hay cobro ni sello" '
+    +'style="padding:2px 8px;font-size:10px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;color:var(--err);white-space:nowrap">No se presentó</button>';
+}
+function salaNoSePresento(queue_id){
+  if(!API_URL) return;
+  var d=_salaEditorData[queue_id]||{};
+  if(!window.confirm('¿'+(d.client_name||'Esta persona')+' no se presentó?\n\nSale de la lista sin cobro y sin sello.')) return;
+  llamarConResultado(API_URL+'/queue/control/no-presentado',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({queue_id:queue_id})})
+    .then(function(x){
+      toast(x.ok?'✓ Marcado como no se presentó':'No se pudo marcar: '+x.error);
+      _refrescarSalaYSillas();
+    });
+}
+// The services a closing can name: the catalog of the server (SS = active, with price). Choosing one brings its price.
+function salaSelectorServicioHtml(ctx,q){
+  var h='<select id="svc-'+ctx+'-'+q+'" aria-label="Servicio realizado" onchange="salaElegirServicio(\''+ctx+'\','+q+')" '
+    +'style="flex:1 0 100%;padding:7px 8px;border:2px solid #d97706;border-radius:var(--r);font-size:13px;background:var(--surface);font-family:var(--sans)">';
+  h+='<option value="">'+(SS.length?'Elige el servicio…':'Catálogo no disponible: actualiza la pantalla')+'</option>';
+  for(var i=0;i<SS.length;i++) h+='<option value="'+escAttr(SS[i].nombre)+'">'+escHtml(SS[i].nombre)+' · $'+fmt(SS[i].precio)+'</option>';
+  return h+'</select>';
+}
+function salaElegirServicio(ctx,q){
+  var sel=document.getElementById('svc-'+ctx+'-'+q), prc=document.getElementById('prc-'+ctx+'-'+q);
+  if(!sel||!prc) return;
+  var precio='';
+  for(var i=0;i<SS.length;i++){ if(SS[i].nombre===sel.value){ precio=SS[i].precio; break; } }
+  prc.value=precio;
+  prc.dispatchEvent(new Event('input',{bubbles:true}));   // same path as a typed price: draft saved, total repainted
+}
 // ONE block for a client in service — client row (✏ Editar, WhatsApp, ✕), service and attached products, price (from the
 // catalog), payment method (from the server list), tip and 💰 Cobrar servicio — used by Sala de Espera AND by Sillas, so both screens
 // close a service the same way (salaCerrarServicio → POST /queue/control/registrar, where the server computes the commission).
@@ -7957,7 +8078,7 @@ function salaServicioActivoHtml(sv,barberNombre,bid,ctx,desde,soloCierre){
   } else {
   h+='<div style="margin-bottom:8px">';
   h+='<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px">';
-  h+='<div style="font-weight:500">'+escHtml(sv.client_name)+'</div>';
+  h+='<div style="font-weight:500">'+escHtml(sv.client_name)+colaInsignias(sv)+'</div>';
   h+='<div style="display:flex;gap:4px;align-items:center">';
   h+='<button onclick="salaAbrirEditor('+q+')" style="padding:2px 8px;font-size:11px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;font-family:var(--sans)">✏ Editar</button>';
   h+=salaWaHref(sv.phone, sv.client_name, barberNombre, true);
@@ -7971,6 +8092,7 @@ function salaServicioActivoHtml(sv,barberNombre,bid,ctx,desde,soloCierre){
   h+='</div>';
   }
   h+='<div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap">';
+  if(esSinServicio(sv.service)) h+=salaSelectorServicioHtml(ctx,q);
   h+='<input id="prc-'+ctx+'-'+q+'" type="number" min="0" step="1000" ';
   h+='value="'+(_salaEditorData[sv.queue_id]&&_salaEditorData[sv.queue_id].precio?_salaEditorData[sv.queue_id].precio:(SALA_PRECIOS[sv.service]||''))+'" ';
   h+=(soloCierre?'oninput="sillasFocoMonto('+q+')" ':'oninput="salaActualizarTotalCard(\''+ctx+'\','+q+')" ')+'style="width:84px;padding:6px 8px;border:1.5px solid var(--border2);border-radius:var(--r);font-size:12px;font-family:var(--mono);background:var(--surface)" title="Precio"/>';
@@ -8002,7 +8124,9 @@ function salaCerrarDesdeForm(ctx,queue_id,bid){
   var g=function(p){ return document.getElementById(p+'-'+ctx+'-'+queue_id); };
   if(!g('pago')||!g('prop')||!g('prc')){ toast('No se pudo leer el formulario de cierre: actualiza la pantalla'); return; }
   // Sillas: the "✓ Confirmar cobro · $X" button of the focus sheet IS the confirmation, so the native summary dialog is skipped there (Sala keeps it)
-  salaCerrarServicio(queue_id,bid,g('pago').value,parseInt(g('prop').value)||0,parseInt(g('prc').value)||0,ctx==='sillas');
+  var servicio=g('svc')?g('svc').value:'';
+  if(g('svc')&&!servicio){ toast('Elige el servicio antes de cobrar.'); g('svc').focus(); return; }
+  salaCerrarServicio(queue_id,bid,g('pago').value,parseInt(g('prop').value)||0,parseInt(g('prc').value)||0,ctx==='sillas',servicio);
 }
 // A change to the queue (close, edit, delete) must show on both screens.
 function _refrescarSalaYSillas(){
@@ -8011,16 +8135,18 @@ function _refrescarSalaYSillas(){
   if(ps&&ps.classList.contains('on')) renderSillas();
 }
 
-function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo){
+function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo,servicio){
   if(!API_URL) return;
   // Resolve barber and editor data before showing the confirm
   var barber=null;
   for(var bi=0;bi<BB.length;bi++){if(BB[bi].id===bid){barber=BB[bi];break;}}
   if(!barber) barber={nombre:bid};
   var ed=_salaEditorData[queue_id]||{};
-  var precioPreview=precio>0?precio:(SALA_PRECIOS[ed.service]||0);
+  var servicioNom=servicio||ed.service;
+  if(esSinServicio(servicioNom)){toast('Elige el servicio antes de cobrar.');return;}
+  var precioPreview=precio>0?precio:(SALA_PRECIOS[servicioNom]||0);
   // No price known and none typed: never a made-up amount (was $12.000) — the server also refuses it.
-  if(!(precioPreview>0)){toast('No hay precio para "'+(ed.service||'el servicio')+'": escríbelo antes de cerrar.');return;}
+  if(!(precioPreview>0)){toast('No hay precio para "'+(servicioNom||'el servicio')+'": escríbelo antes de cerrar.');return;}
   var tPrev=tasaComision(pago), tProd=tasaComisionProducto();
   if(!comisionesListas())return;
   if(tPrev==null){toast('El método de pago "'+pago+'" no está disponible.');return;}
@@ -8041,7 +8167,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
     +'TOTAL A COBRAR: $'+fmt(precioPreview+productosTotal)+' (servicio + productos, sin propina)\n\n'
     +'Cliente:   '+(ed.client_name||'—')+'\n'
     +'Barbero:   '+barber.nombre+'\n'
-    +'Servicio:  '+(ed.service||'—')+'\n'
+    +'Servicio:  '+(servicioNom||'—')+'\n'
     +'Pago:      '+etiquetaPago(pago)+'\n'
     +'Precio:    $'+fmt(precioPreview)+'\n'
     +(propina>0?'Propina:   $'+fmt(propina)+'\n':'')
@@ -8058,6 +8184,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
   // works correctly.
   var body={queue_id:queue_id,bid:bid,pago:pago,propina:propina||0};
   if(precio>0) body.precio=precio;
+  if(servicio) body.service=servicio;   // only a row without service takes one from here (the server enforces it)
   var enviarCierre=function(body){
   fetch(API_URL+'/queue/control/registrar',{
     method:'POST',headers:getJsonAuthHeaders(),
@@ -8120,7 +8247,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
       } else if(j.error==='already_closed'){
         toast('ℹ Ya cerrado por el barbero — sin duplicado');
         _refrescarSalaYSillas();
-      } else toast('Error: '+(j.error||''));
+      } else toast('Error: '+(j.detalle||j.error||''));
     }).catch(function(e){toast('Error: '+e.message);});
   };
   fidConLoyalty(ed, body, enviarCierre);
@@ -8501,7 +8628,7 @@ function renderSala(){
           b.enEspera.forEach(function(e,i){
             _salaEditorData[e.queue_id]={client_name:e.client_name,phone:e.phone||'',service:e.service,precio:SALA_PRECIOS[e.service]||0,cliente_id:e.cliente_id||null,productosAdjuntos:e.productos_adjuntos||[]};
             h+='<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border)">';
-            h+='<div style="font-size:13px"><span style="color:var(--text3);font-family:var(--mono);font-size:11px">'+(i+1)+'. </span>'+escHtml(e.client_name)+'</div>';
+            h+='<div style="font-size:13px"><span style="color:var(--text3);font-family:var(--mono);font-size:11px">'+(i+1)+'. </span>'+escHtml(e.client_name)+colaInsignias(e)+'</div>';
             h+='<div style="display:flex;align-items:center;gap:4px">';
             var _esperaLabel=e.service+((e.productos_adjuntos&&e.productos_adjuntos.length)
               ?' + '+e.productos_adjuntos.map(function(p){return (p.cantidad>1?p.cantidad+'x ':'')+p.nombre;}).join(' + ')
@@ -8512,6 +8639,7 @@ function renderSala(){
             h+=llamarBtnHtml(e.queue_id);
             h+='<button onclick="salaAbrirEditor('+Number(e.queue_id)+')" style="padding:2px 7px;font-size:10px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);cursor:pointer">✏</button>';
             h+=salaWaHref(e.phone, e.client_name, b.nombre, false);
+            h+=colaBtnNoSePresento(e);
             h+='<button onclick="salaEliminarEntrada('+Number(e.queue_id)+')" style="padding:2px 6px;font-size:10px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;color:var(--err)">✕</button>';
             h+='</div>';
             h+='</div>';
@@ -8539,7 +8667,8 @@ function renderSala(){
           var espera=Math.round((Date.now()-new Date(e.checkin_at).getTime())/60000);
           h+='<div style="display:flex;align-items:center;justify-content:space-between;padding:'+(i>0?'10':'6')+'px 0 6px;'+(i>0?'border-top:1px solid var(--border)':'')+'">';
           h+='<div>';
-          h+='<div style="font-weight:600;font-size:13px">'+escHtml(e.client_name)+'</div>';
+          _salaEditorData[e.queue_id]={client_name:e.client_name,phone:e.phone||'',service:e.service,precio:SALA_PRECIOS[e.service]||0,cliente_id:e.cliente_id||null,productosAdjuntos:e.productos_adjuntos||[]};
+          h+='<div style="font-weight:600;font-size:13px">'+escHtml(e.client_name)+colaInsignias(e)+'</div>';
           h+='<div style="font-size:11px;color:var(--text2)">'+escHtml(e.service)+' · hace '+espera+' min</div>';
           h+='</div>';
           h+='<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">';
@@ -8548,6 +8677,7 @@ function renderSala(){
             h+='<button onclick="salaAsignarDePool('+Number(e.queue_id)+',\''+escJsAttr(b.id)+'\')" ';
             h+='style="padding:4px 9px;font-size:11px;font-weight:700;background:'+clr.accent+';color:#fff;border:none;border-radius:var(--r);cursor:pointer;white-space:nowrap">▶ '+escHtml(b.nombre.split(' ')[0])+'</button>';
           });
+          h+=colaBtnNoSePresento(e);
           h+='</div></div>';
         });
         h+='</div></div>';
@@ -8812,12 +8942,12 @@ function sillasEsperaHtml(lista,ahora,alerta){
   if(!lista||!lista.length) return '';
   var n=lista.length, viejo=sillasMasViejoMin(lista,ahora), desde=0;
   lista.forEach(function(e){ var t=sillasCheckinMs(e); if(t&&(!desde||t<desde)) desde=t; });
-  var nombres=lista.map(function(e){ return e.client_name||'Cliente'; });
+  var nombres=lista.map(function(e){ return (e.client_name||'Cliente')+(e.origin==='qr_scan'?' (QR)':''); });
   var vistos=nombres.slice(0,2).map(escHtml).join(', ')+(n>2?' +'+(n-2)+' más':'');
   var hace=(viejo!=null)?' · hace <span class="esp-min">'+viejo+'</span> min':'';
   var largo=(n===1)?'👤 1 en espera · '+escHtml(nombres[0])+hace:'👤 '+n+' en espera · '+vistos;
   var corto='👤 '+n+hace;
-  var tip=lista.map(function(e){ var m=sillasMasViejoMin([e],ahora); return (e.client_name||'Cliente')+(e.service?' — '+e.service:'')+(m!=null?' — hace '+m+' min':''); }).join('\n');
+  var tip=lista.map(function(e){ var m=sillasMasViejoMin([e],ahora); return (e.client_name||'Cliente')+(e.service?' — '+e.service:'')+(e.preferred_barber?' — prefiere '+e.preferred_barber:'')+(m!=null?' — hace '+m+' min':''); }).join('\n');
   return '<div class="sc-espera'+(viejo!=null&&viejo>alerta?' urgente':'')+'" data-desde="'+desde+'" data-alerta="'+alerta+'" title="'+escHtml(tip)+'">'
     +'<span class="esp-largo">'+largo+'</span><span class="esp-corto">'+corto+'</span>'+llamarBtnSillas(lista[0].queue_id)+'</div>';
 }
