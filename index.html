@@ -8120,12 +8120,21 @@ function colaBtnNoSePresento(e){
 function salaNoSePresento(queue_id){
   if(!API_URL) return;
   var d=_salaEditorData[queue_id]||{};
-  if(!window.confirm('¿'+(d.client_name||'Esta persona')+' no se presentó?\n\nSale de la lista sin cobro y sin sello.')) return;
-  llamarConResultado(API_URL+'/queue/control/no-presentado',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({queue_id:queue_id})})
-    .then(function(x){
-      toast(x.ok?'✓ Marcado como no se presentó':'No se pudo marcar: '+x.error);
-      _refrescarSalaYSillas();
+  // The panel's own dialog (not the browser's confirm): same look as the other dialogs, and it never blocks the page.
+  var m=fidModalAbrir('¿No se presentó?',
+    '<div style="font-size:14px;margin-bottom:4px"><b>'+fidEsc2(d.client_name||'Esta persona')+'</b> sale de la lista sin cobro y sin sello.</div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidNoSePresento" type="button">Sí, no se presentó</button>'
+    +'<button class="fid-btn ghost" id="fidNoSePresentoNo" type="button">Cancelar</button></div>',
+    function(v){
+      if(!v) return;   // cancelled (button, Escape): nothing is sent
+      llamarConResultado(API_URL+'/queue/control/no-presentado',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({queue_id:queue_id})})
+        .then(function(x){
+          toast(x.ok?'✓ Marcado como no se presentó':'No se pudo marcar: '+x.error);
+          _refrescarSalaYSillas();
+        });
     });
+  m.el.querySelector('#fidNoSePresento').addEventListener('click',function(){ m.cerrar(true); });
+  m.el.querySelector('#fidNoSePresentoNo').addEventListener('click',function(){ m.cerrar(null); });
 }
 // The services a closing can name: the catalog of the server (SS = active, with price). Choosing one brings its price.
 function salaSelectorServicioHtml(ctx,q){
