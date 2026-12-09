@@ -801,7 +801,7 @@
       <div class="tab" onclick="showTab('pClientes',this)">👤 Clientes</div>
       <div class="tab" id="tabAgenda" onclick="showTab('pAgenda',this)">📅 Agenda <span id="badgeAgenda" style="display:none;background:#2d5e8e;color:#fff;border-radius:20px;font-size:10px;font-weight:700;padding:1px 7px;margin-left:4px;vertical-align:middle">0</span></div>
       <div class="tab" onclick="showTab('pKpis',this)">🏆 KPIs</div>
-      <div class="tab" id="tabFid" style="display:none" onclick="showTab('pFid',this)">🎟 Fidelidad</div>
+      <div class="tab" id="tabFid" style="display:none" onclick="showTab('pFid',this)">🎟 Fidelidad <span id="fidTabBadge" class="fid-badge" style="display:none"></span></div>
       <div class="tab" id="tabTv" style="display:none" onclick="showTab('pTv',this)">📺 TV</div>
       <script>document.addEventListener('DOMContentLoaded',function(){if(window.BP_CONFIG&&BP_CONFIG.tv===true){var _t=document.getElementById('tabTv');if(_t)_t.style.display='';}});</script>
       <div style="position:relative" id="tabMasWrap">
@@ -1414,6 +1414,11 @@
     </style>
     <div class="pane" id="pFid">
       <div class="fid-wrap">
+        <div class="fid-card fid-full" id="fidAlertasCard">
+          <div class="fid-h">Alertas del club <span id="fidAlertasCount" class="fid-badge">0</span></div>
+          <p class="fid-p">Cosas que el club no pudo resolver solo. Revísalas y márcalas como revisadas.</p>
+          <div id="fidAlertas"></div>
+        </div>
         <div class="fid-card">
           <div class="fid-h">Código QR para clientes</div>
           <p class="fid-p">Los clientes escanean este código con su teléfono y reciben su sello. El código cambia solo cada pocos segundos.</p>
@@ -2728,7 +2733,57 @@ function fidAplicarRol(){
   fidCargarVencer();
   fidCargarPresentes();
   fidCargarHistorial();
+  fidCargarAlertas();
   if(_panelRole==='admin') fidCargarConfig();
+}
+
+// ── Alertas del club (cosas sin resolver: se ven y se marcan revisadas, con registro de quién) ───────────────────
+// El conteo se refresca al abrir la pestaña y cada 60 s mientras el panel está abierto, pero solo si el club está activo:
+// con el club apagado no hay sondeo (se vuelve a mirar al abrir la pestaña).
+var _fidAlertasTimer=null;
+function fidAlertasProgramar(activo){
+  if(activo&&!_fidAlertasTimer) _fidAlertasTimer=setInterval(fidCargarAlertas,60000);
+  if(!activo&&_fidAlertasTimer){ clearInterval(_fidAlertasTimer); _fidAlertasTimer=null; }
+}
+function fidAlertaFecha(iso){
+  try{ return new Date(iso).toLocaleString('es-CL',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; }
+}
+function fidCargarAlertas(){
+  if(!sessionStorage.getItem('panelJwt')||!(_panelRole==='admin'||_panelRole==='encargado')) return;
+  fetch(fidApi()+'alertas',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var box=document.getElementById('fidAlertas'), c=document.getElementById('fidAlertasCount'), tb=document.getElementById('fidTabBadge');
+      if(!j.ok){ if(box) box.innerHTML='<div class="fid-vac">No se pudieron cargar las alertas.</div>'; return; }
+      fidAlertasProgramar(!!j.activo);
+      if(c) c.textContent=String(j.total);
+      if(tb){ tb.textContent=String(j.total); tb.style.display=j.total>0?'':'none'; }
+      if(!box) return;
+      box.innerHTML=j.alertas.length
+        ? j.alertas.map(function(a){
+            var det=[];
+            if(a.cliente) det.push(fidEsc2(a.cliente.nombre)+' ••••'+fidEsc2(a.cliente.ultimos4));
+            if(a.venta) det.push('venta '+fidEsc2(a.venta));
+            if(a.fila) det.push('fila '+fidEsc2(a.fila));
+            if(a.llegada) det.push('llegada '+fidEsc2(a.llegada));
+            return '<div class="fid-row" data-alerta="'+Number(a.id)+'"><div class="fid-row-main"><b>'+fidEsc2(a.texto)+'</b>'
+              +(a.codigo?' <span class="fid-muted">('+fidEsc2(a.codigo)+')</span>':'')
+              +'<div class="fid-muted">'+fidEsc2(fidAlertaFecha(a.creado_en))+(det.length?' · '+det.join(' · '):'')+'</div></div>'
+              +'<button class="fid-btn ghost" type="button" onclick="fidAlertaRevisada('+Number(a.id)+',this)">Marcar revisada</button></div>';
+          }).join('')+(j.total>j.alertas.length?'<div class="fid-muted" style="margin-top:6px">Se muestran las '+j.alertas.length+' más recientes de '+j.total+'.</div>':'')
+        : '<div class="fid-vac">Sin alertas pendientes.</div>';
+    })
+    .catch(function(){ var box=document.getElementById('fidAlertas'); if(box) box.innerHTML='<div class="fid-vac">Error de red.</div>'; });
+}
+function fidAlertaRevisada(id,btn){
+  if(btn) btn.disabled=true;
+  fetch(fidApi()+'alertas/'+Number(id)+'/revisar',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      toast(j.ok?'✓ Alerta marcada como revisada':(j.error==='alerta_no_encontrada'?'Esa alerta ya estaba revisada.':'No se pudo marcar la alerta.'));
+      fidCargarAlertas();
+    })
+    .catch(function(){ if(btn) btn.disabled=false; toast('Error de red.'); });
 }
 
 // ── Por vencer ─────────────────────────────────────────────────────────────
@@ -4624,6 +4679,7 @@ function showTab(id,el){
 // switched panes: Comisiones, Períodos and Meta stayed empty.)
 function _alAbrirPestana(id){
   if(id==='pTv')tvEntrar();
+  if(id==='pFid')fidCargarAlertas();
   if(id==='pSum')renderSum();
   if(id==='pCierre')renderCierre();
   if(id==='pCaja')renderCaja();
