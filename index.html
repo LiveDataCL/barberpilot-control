@@ -2277,12 +2277,15 @@ function avisoDatosHtml(texto){
 // One mapping from an API sale row to this page's record shape. conCliente
 // adds the client fields — only today's feed shows them, so the per-day
 // localStorage caches of past days don't accumulate client names.
+// Valor completo de una venta: lo cobrado más el premio (cortesía del local). Comisión y ticket promedio usan este valor;
+// la caja, la facturación y la meta usan lo cobrado (r.precio).
+function valorCompleto(r){ return (Number(r.precio)||0)+(Number(r.descuento)||0); }
 function registroDesdeApi(r,conCliente){
   var p=String(r.fecha||'').split('-');
   var o={
     id:r.id, bid:r.bid, bnom:r.bnom,
     sid:r.sid||'custom', snom:r.snom,
-    precio:parseInt(r.precio), pago:r.pago,
+    precio:parseInt(r.precio), descuento:parseInt(r.loyalty_discount_amount||0), pago:r.pago,
     com:parseFloat(r.com), bb:parseInt(r.bb),
     neg:parseInt(r.neg), propina:parseInt(r.propina||0),
     fecha:p.length===3?p[2]+'/'+p[1]+'/'+p[0]:r.fecha,
@@ -2974,14 +2977,85 @@ function fidOpcion(name, value, texto, marcada){
 }
 
 // Cobro: decide la presencia antes de cerrar. cb(extra) con { loyalty_presence_id } | { loyalty_sin_sello: true } | {}, o cb(null) si se cancela.
-function fidConLoyalty(ed, body, cb){
+// El premio se pregunta ANTES del sello: una venta con premio no suma sello.
+function fidConLoyalty(ed, body, cb, productosTotal){
   if(!_panelRole||!sessionStorage.getItem('panelJwt')) return cb(body);
+  fidConsultarPremio(body).then(function(info){
+    if(!info.activo) return cb(body);
+    body=Object.assign({}, body, {loyalty_redeem_checked:true});   // este cobro SÍ preguntó por el premio: el servidor no avisa de "premio no ofrecido"
+    if(info.premio&&info.premio.descuento>0) return fidOfrecerPremio(ed, body, cb, productosTotal, info, null);
+    fidElegirSello(ed, body, cb, productosTotal);
+  }, function(){
+    // Sin respuesta no se sabe si hay premio: no se cobra en silencio como si no lo hubiera.
+    var m=fidModalAbrir('No se pudo revisar el premio','<div class="fid-muted">No se sabe si este cliente tiene un premio disponible.</div>'
+      +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidSinRevisar" type="button">Cobrar sin premio</button><button class="fid-btn ghost" id="fidSinRevisarNo" type="button">Cancelar</button></div>',
+      function(v){ if(!v){ fidCierreCancelado(); return; } fidElegirSello(ed, body, cb, productosTotal); });
+    m.el.querySelector('#fidSinRevisar').addEventListener('click',function(){ m.cerrar(true); });
+    m.el.querySelector('#fidSinRevisarNo').addEventListener('click',function(){ m.cerrar(null); });
+  });
+}
+function fidCierreCancelado(){ toast('Cierre cancelado: no se cobró.'); }
+function fidConsultarPremio(body, telefono){
+  var p={queue_id:Number(body.queue_id)};
+  if(body.precio>0) p.precio=body.precio;
+  if(body.service) p.service=body.service;
+  if(telefono) p.telefono=telefono;
+  return fetch(fidApi()+'premio',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify(p)})
+    .then(function(r){ return r.json(); })
+    .then(function(j){ if(!j.ok) throw new Error(j.error||'error'); return j; });
+}
+function fidOfrecerPremio(ed, body, cb, productosTotal, info, telefono){
+  var pr=info.premio, prods=productosTotal||0, total=pr.a_cobrar+prods;
+  var linea=function(a,b){ return '<div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;margin:3px 0"><span>'+a+'</span><span style="font-family:var(--mono)">'+b+'</span></div>'; };
+  var dueno='<div style="font-size:20px;font-weight:700;line-height:1.2">'+fidEsc2(info.miembro.nombre)+' <span style="font-family:var(--mono)">••••'+fidEsc2(info.miembro.ultimos4)+'</span></div>';
+  var contenido=(info.otra_persona?'<div style="background:#fff3cd;color:#664d03;border:1px solid #e0b84a;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:14px"><b>Este premio es de OTRA persona</b>, no del cliente de esta fila. Confirma que se aplica a este servicio. Queda registrado.</div>':'')
+    +'<div style="margin-bottom:8px"><div class="fid-muted">Premio de</div>'+dueno+'<div class="fid-muted">válido hasta '+fidFecha(pr.vence_el)+'</div></div>'
+    +linea('Servicio','$'+fmt(info.precio_servicio))
+    +linea('Premio de fidelidad','−$'+fmt(pr.descuento))
+    +(prods>0?linea('Productos','$'+fmt(prods)):'')
+    +'<div style="display:flex;justify-content:space-between;font-size:18px;font-weight:700;border-top:1px solid var(--border,#ddd);margin-top:6px;padding-top:6px"><span>Cobrar al cliente</span><span>$'+fmt(total)+'</span></div>'
+    +'<div class="fid-muted" style="margin-top:8px">La comisión del barbero se calcula sobre $'+fmt(info.precio_servicio)+'. Esta visita no suma sello.</div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidPremioUsar" type="button">Usar premio'+(info.otra_persona?' de '+fidEsc2(info.miembro.nombre):'')+' y cobrar $'+fmt(total)+'</button>'
+    +'<button class="fid-btn ghost" id="fidPremioSin" type="button">Cobrar sin premio</button><button class="fid-btn ghost" id="fidPremioNo" type="button">Cancelar</button></div>';
+  var m=fidModalAbrir('Premio disponible', contenido, function(v){
+    if(!v){ fidCierreCancelado(); return; }
+    if(v==='sin'){ fidElegirSello(ed, body, cb, productosTotal); return; }
+    var extra={loyalty_redeem_id:pr.id}; if(telefono) extra.loyalty_redeem_phone=telefono;
+    cb(Object.assign({}, body, extra));
+  });
+  m.el.querySelector('#fidPremioUsar').addEventListener('click',function(){ m.cerrar('usar'); });
+  m.el.querySelector('#fidPremioSin').addEventListener('click',function(){ m.cerrar('sin'); });
+  m.el.querySelector('#fidPremioNo').addEventListener('click',function(){ m.cerrar(null); });
+}
+function fidPremioPorTelefono(ed, body, cb, productosTotal){
+  var contenido='<input id="fidPremioTel" class="fid-in" type="tel" inputmode="tel" placeholder="Teléfono del cliente con premio" style="margin-bottom:6px">'
+    +'<div id="fidPremioMsg" class="fid-muted" style="min-height:18px"></div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidPremioBuscar" type="button">Buscar premio</button><button class="fid-btn ghost" id="fidPremioVolver" type="button">Volver</button></div>';
+  var m=fidModalAbrir('Canjear premio con teléfono', contenido, function(v){
+    if(!v){ fidCierreCancelado(); return; }
+    if(v==='volver'){ fidElegirSello(ed, body, cb, productosTotal); return; }
+    fidOfrecerPremio(ed, body, cb, productosTotal, v.info, v.telefono);
+  });
+  var msg=m.el.querySelector('#fidPremioMsg');
+  m.el.querySelector('#fidPremioBuscar').addEventListener('click',function(){
+    var tel=m.el.querySelector('#fidPremioTel').value;
+    msg.textContent='Buscando…';
+    fidConsultarPremio(body, tel).then(function(info){
+      if(info.premio&&info.premio.descuento>0){ m.cerrar({info:info,telefono:tel}); return; }
+      msg.textContent=info.motivo==='sin_premio'?info.miembro.nombre+' no tiene un premio disponible.'
+        :info.motivo==='telefono_invalido'?'Revisa el número.':'Ese teléfono no tiene tarjeta de sellos.';
+    }, function(){ msg.textContent='No se pudo consultar. Intenta de nuevo.'; });
+  });
+  m.el.querySelector('#fidPremioVolver').addEventListener('click',function(){ m.cerrar('volver'); });
+}
+function fidElegirSello(ed, body, cb, productosTotal){
   fetch(fidApi()+'presentes-hoy',{headers:getAuthHeaders()})
     .then(function(r){ return r.json(); })
     .then(function(j){
       if(!j.ok||!j.activo) return cb(body);
       fidModalPresencia(ed, j.presentes||[], function(extra){
-        if(extra===null){ toast('Cierre cancelado: no se cobró.'); return; }
+        if(extra===null){ fidCierreCancelado(); return; }
+        if(extra.porTelefono){ fidPremioPorTelefono(ed, body, cb, productosTotal); return; }
         cb(Object.assign({}, body, extra));
       });
     })
@@ -3003,7 +3077,7 @@ function fidModalPresencia(ed, presentes, cb){
       +'<div class="fid-act" style="margin-top:0"><button class="fid-btn ghost" id="fidManualVer" type="button">Verificar</button></div>'
       +'<div id="fidManualPrev" class="fid-muted" style="margin-top:6px"></div>'
     +'</div>'
-    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidModalOk" type="button">Cobrar</button><button class="fid-btn ghost" id="fidModalNo" type="button">Cancelar</button></div>';
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidModalOk" type="button">Cobrar</button><button class="fid-btn ghost" id="fidModalNo" type="button">Cancelar</button><button class="fid-btn ghost" id="fidModalPremioTel" type="button">Canjear premio con teléfono</button></div>';
   var m=fidModalAbrir('Sello de fidelidad', contenido, function(v){ cb(v); });
   var manualId=null;
   var box=m.el.querySelector('#fidManualBox');
@@ -3027,6 +3101,7 @@ function fidModalPresencia(ed, presentes, cb){
       });
   });
   m.el.querySelector('#fidModalNo').addEventListener('click',function(){ m.cerrar(null); });
+  m.el.querySelector('#fidModalPremioTel').addEventListener('click',function(){ m.cerrar({porTelefono:true}); });
   m.el.querySelector('#fidModalOk').addEventListener('click',function(){
     var v=(m.el.querySelector('input[name="fidP"]:checked')||{}).value;
     if(!v){ toast('Elige una opción.'); return; }
@@ -4616,7 +4691,11 @@ function mkTktHtml(r){
     +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Forma de pago:</span><span>'+_escHtml(etiquetaPago(r.pago))+'</span></div>'
     +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Comisión:</span><span>'+Math.round(r.com*100)+'%</span></div>'
     +'<div style="border-top:1px dashed #000;margin:4px 0"></div>'
-    +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Precio servicio:</span><span>$'+fmt(r.precio)+'</span></div>'
+    +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Precio servicio:</span><span>$'+fmt(valorCompleto(r))+'</span></div>'
+    +(r.descuento>0
+      ? '<div style="display:flex;justify-content:space-between;font-size:10px"><span>Premio (cortesía):</span><span>−$'+fmt(r.descuento)+'</span></div>'
+        +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Cliente paga:</span><span>$'+fmt(r.precio)+'</span></div>'
+      : '')
     +'<div style="text-align:center;font-size:14px;font-weight:bold;margin:5px 0">A COBRAR: $'+fmt(r.bb)+'</div>'
  
     +(r.propina>0
@@ -4864,7 +4943,7 @@ function generarHTMLA4(fecha, recs, gastosParam){
     +'<div class="doc-title">Cierre de Jornada · '+escHtml(fecha)+'</div>'
     +'<div class="kpis" style="grid-template-columns:repeat(4,1fr)">'   // 4 + 3 en dos filas: con 7 columnas la última tarjeta salía cortada (cada cifra necesita más que 1/7 del ancho)
     +'<div class="kpi"><div class="kpi-lbl">Servicios</div><div class="kpi-val">'+cnt+'</div></div>'
-    +'<div class="kpi"><div class="kpi-lbl">Ticket promedio</div><div class="kpi-val">$'+fmt(cnt>0?Math.round(tot/cnt):0)+'</div></div>'
+    +'<div class="kpi"><div class="kpi-lbl">Ticket promedio</div><div class="kpi-val">$'+fmt(cnt>0?Math.round(recs.reduce(function(a,r){return a+valorCompleto(r);},0)/cnt):0)+'</div></div>'
     +'<div class="kpi"><div class="kpi-lbl">Facturación total</div><div class="kpi-val a">$'+fmt(tot)+'</div></div>'
     +'<div class="kpi"><div class="kpi-lbl">Comisiones barberos</div><div class="kpi-val g">$'+fmt(pagoBarbero(recs).comision)+'</div></div>'
     +'<div class="kpi"><div class="kpi-lbl">Propinas</div><div class="kpi-val g">$'+fmt(pagoBarbero(recs).propina)+'</div></div>'
@@ -8232,7 +8311,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo,
         var r2={
           id:j.registro_id,bid:bid,bnom:barber.nombre,
           snom:ed.service||'Servicio',
-          precio:j.precio,pago:pago,com:tPrev,
+          precio:j.precio,descuento:j.descuento_fidelidad||0,pago:pago,com:tPrev,
           bb:j.bb,neg:j.neg,propina:j.propina||0,
           fecha:String(now.getDate()).padStart(2,'0')+'/'+String(now.getMonth()+1).padStart(2,'0')+'/'+now.getFullYear(),
           hora:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),
@@ -8250,7 +8329,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo,
       } else toast('Error: '+(j.detalle||j.error||''));
     }).catch(function(e){toast('Error: '+e.message);});
   };
-  fidConLoyalty(ed, body, enviarCierre);
+  fidConLoyalty(ed, body, enviarCierre, productosTotal);
 }
 
 function salaEliminarEntrada(queue_id){
