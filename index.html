@@ -3031,6 +3031,25 @@ function fidOpcion(name, value, texto, marcada){
     +'<input type="radio" name="'+name+'" value="'+fidEsc2(value)+'"'+(marcada?' checked':'')+' style="margin-top:3px"><span>'+texto+'</span></label>';
 }
 
+// The summary of Sala's Cobrar, in the panel's own dialog (it replaced the browser's confirm). It comes AFTER the reward and stamp windows, so
+// the amount it shows is the one that will be charged: with a reward, the list price, the reward line and the final total.
+// d: { cliente, barbero, servicio, pago, precio, descuento, premioDe, propina, productos:[{nombre,total}], productosTotal, bbTotal, negTotal }
+function fidResumenCierre(d, alCerrar){
+  var f=function(a,b,fuerte){ return '<div style="display:flex;justify-content:space-between;gap:12px;font-size:'+(fuerte?'18':'14')+'px;margin:3px 0'+(fuerte?';font-weight:700;border-top:1px solid var(--border,#ddd);padding-top:6px':'')+'"><span>'+a+'</span><span style="font-family:var(--mono)">'+b+'</span></div>'; };
+  var total=d.precio-(d.descuento||0)+d.productosTotal;
+  var contenido=f('Cliente',fidEsc2(d.cliente||'—'))+f('Barbero',fidEsc2(d.barbero))+f('Servicio',fidEsc2(d.servicio||'—'))+f('Pago',fidEsc2(d.pago))
+    +f('Precio','$'+fmt(d.precio))
+    +(d.descuento>0?f('Premio de fidelidad'+(d.premioDe?' ('+fidEsc2(d.premioDe)+')':''),'−$'+fmt(d.descuento)):'')
+    +d.productos.map(function(p){ return f(fidEsc2(p.nombre),'$'+fmt(p.total)); }).join('')
+    +(d.propina>0?f('Propina (aparte)','$'+fmt(d.propina)):'')
+    +f('TOTAL A COBRAR','$'+fmt(total),true)
+    +'<div class="fid-muted" style="margin-top:8px">Barbero recibe $'+fmt(d.bbTotal+d.propina)+(d.propina>0?' (incluye propina)':'')+'. Negocio retiene $'+fmt(d.negTotal)+'.'
+    +(d.descuento>0?' La comisión se calcula sobre el precio de $'+fmt(d.precio)+'.':'')+'</div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidResumenOk" type="button">Cerrar servicio y generar ticket</button><button class="fid-btn ghost" id="fidResumenNo" type="button">Cancelar</button></div>';
+  var m=fidModalAbrir('Resumen del servicio', contenido, function(v){ alCerrar(v===true); });
+  m.el.querySelector('#fidResumenOk').addEventListener('click',function(){ m.cerrar(true); });
+  m.el.querySelector('#fidResumenNo').addEventListener('click',function(){ m.cerrar(null); });
+}
 // Cobro: decide la presencia antes de cerrar. cb(extra) con { loyalty_presence_id } | { loyalty_sin_sello: true } | {}, o cb(null) si se cancela.
 // El premio se pregunta ANTES del sello: una venta con premio no suma sello.
 function fidConLoyalty(ed, body, cb, productosTotal){
@@ -3076,7 +3095,7 @@ function fidOfrecerPremio(ed, body, cb, productosTotal, info, telefono){
     if(!v){ fidCierreCancelado(); return; }
     if(v==='sin'){ fidElegirSello(ed, body, cb, productosTotal); return; }
     var extra={loyalty_redeem_id:pr.id}; if(telefono) extra.loyalty_redeem_phone=telefono;
-    cb(Object.assign({}, body, extra));
+    cb(Object.assign({}, body, extra), { descuento: pr.descuento, miembro: info.miembro.nombre });   // the summary after this window shows the discount
   });
   m.el.querySelector('#fidPremioUsar').addEventListener('click',function(){ m.cerrar('usar'); });
   m.el.querySelector('#fidPremioSin').addEventListener('click',function(){ m.cerrar('sin'); });
@@ -3132,7 +3151,7 @@ function fidModalPresencia(ed, presentes, cb){
       +'<div class="fid-act" style="margin-top:0"><button class="fid-btn ghost" id="fidManualVer" type="button">Verificar</button></div>'
       +'<div id="fidManualPrev" class="fid-muted" style="margin-top:6px"></div>'
     +'</div>'
-    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidModalOk" type="button">Cobrar</button><button class="fid-btn ghost" id="fidModalNo" type="button">Cancelar</button><button class="fid-btn ghost" id="fidModalPremioTel" type="button">Canjear premio con teléfono</button></div>';
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidModalOk" type="button">Continuar</button><button class="fid-btn ghost" id="fidModalNo" type="button">Cancelar</button><button class="fid-btn ghost" id="fidModalPremioTel" type="button">Canjear premio con teléfono</button></div>';
   var m=fidModalAbrir('Sello de fidelidad', contenido, function(v){ cb(v); });
   var manualId=null;
   var box=m.el.querySelector('#fidManualBox');
@@ -8299,28 +8318,14 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo,
   // Productos adjuntados vía el editor (staging local) — comisión de producto
   // del servidor, sin importar `pago` (el servidor calcula la definitiva).
   var productosAdjuntos=ed.productosAdjuntos||[];
-  var productosLineas='',productosTotalBB=0,productosTotal=0;
+  var productosTotalBB=0,productosTotal=0;
   for(var _pi=0;_pi<productosAdjuntos.length;_pi++){
     var _p=productosAdjuntos[_pi];
     var _pTotal=_p.precio*_p.cantidad;
     var _pBB=Math.round(_pTotal*(tProd||0));
     productosTotal+=_pTotal;productosTotalBB+=_pBB;
-    productosLineas+='+ '+(_p.cantidad>1?_p.cantidad+'x ':'')+_p.nombre+': $'+fmt(_pTotal)+' (bb $'+fmt(_pBB)+')\n';
   }
-  var confirmMsg='─── RESUMEN DEL SERVICIO ───\n\n'
-    +'TOTAL A COBRAR: $'+fmt(precioPreview+productosTotal)+' (servicio + productos, sin propina)\n\n'
-    +'Cliente:   '+(ed.client_name||'—')+'\n'
-    +'Barbero:   '+barber.nombre+'\n'
-    +'Servicio:  '+(servicioNom||'—')+'\n'
-    +'Pago:      '+etiquetaPago(pago)+'\n'
-    +'Precio:    $'+fmt(precioPreview)+'\n'
-    +(propina>0?'Propina:   $'+fmt(propina)+'\n':'')
-    +(productosAdjuntos.length>0?'\nProductos adjuntos ('+_pctTexto(COMISION_PRODUCTO_PCT)+' comisión c/u):\n'+productosLineas:'')
-    +'\n'
-    +'→ Barbero recibe: $'+fmt(bbPreview)+(propina>0?' + propina $'+fmt(propina):'')+(productosAdjuntos.length>0?' + productos $'+fmt(productosTotalBB):'')+' = $'+fmt(bbPreview+propina+productosTotalBB)+'\n'
-    +'Negocio retiene: $'+fmt(negPreview+(productosTotal-productosTotalBB))+'\n\n'
-    +'¿Cerrar servicio y generar ticket?';
-  if(!sinConfirmarNativo && !window.confirm(confirmMsg)) return;
+  // The summary is shown AFTER the reward window (see fidResumenCierre): what staff confirm is what is charged.
   // Confirmed — close the service in the API. productos_adjuntos is no
   // longer sent here — the backend reads it straight from the persisted
   // queue row (docs/attach-product-to-ticket-design_2026-08-03.md §d),
@@ -8394,7 +8399,15 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo,
       } else toast('Error: '+(j.detalle||j.error||''));
     }).catch(function(e){toast('Error: '+e.message);});
   };
-  fidConLoyalty(ed, body, enviarCierre, productosTotal);
+  fidConLoyalty(ed, body, function(bodyFinal, premio){
+    if(sinConfirmarNativo) return enviarCierre(bodyFinal);   // Sillas: its own confirm button is the confirmation
+    var desc=(bodyFinal.loyalty_redeem_id&&premio)?premio.descuento:0;
+    fidResumenCierre({cliente:ed.client_name,barbero:barber.nombre,servicio:servicioNom,pago:etiquetaPago(pago),precio:precioPreview,
+      descuento:desc,premioDe:premio&&premio.miembro,propina:propina,
+      productos:productosAdjuntos.map(function(p){return{nombre:(p.cantidad>1?p.cantidad+'x ':'')+p.nombre,total:p.precio*p.cantidad};}),productosTotal:productosTotal,
+      bbTotal:bbPreview+productosTotalBB,negTotal:negPreview-desc+(productosTotal-productosTotalBB)},
+      function(ok){ if(!ok){ fidCierreCancelado(); return; } enviarCierre(bodyFinal); });
+  }, productosTotal);
 }
 
 function salaEliminarEntrada(queue_id){
