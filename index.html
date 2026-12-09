@@ -8375,7 +8375,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo,
         mismos.forEach(function(x){acumBB+=x.bb+(x.propina||0);acumFact+=x.precio;});
         var r2={
           id:j.registro_id,bid:bid,bnom:barber.nombre,
-          snom:ed.service||'Servicio',
+          snom:j.snom||servicioNom||ed.service||'Servicio',   // the service CHARGED (the server's answer), never the row's value from before the charge ("Por definir" for a scan row)
           precio:j.precio,descuento:j.descuento_fidelidad||0,pago:pago,com:tPrev,
           bb:j.bb,neg:j.neg,propina:j.propina||0,
           fecha:String(now.getDate()).padStart(2,'0')+'/'+String(now.getMonth()+1).padStart(2,'0')+'/'+now.getFullYear(),
