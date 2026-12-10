@@ -801,6 +801,7 @@
       <div class="tab" onclick="showTab('pClientes',this)">👤 Clientes</div>
       <div class="tab" id="tabAgenda" onclick="showTab('pAgenda',this)">📅 Agenda <span id="badgeAgenda" style="display:none;background:#2d5e8e;color:#fff;border-radius:20px;font-size:10px;font-weight:700;padding:1px 7px;margin-left:4px;vertical-align:middle">0</span></div>
       <div class="tab" onclick="showTab('pKpis',this)">🏆 KPIs</div>
+      <div class="tab" id="tabFid" style="display:none" onclick="showTab('pFid',this)">🎟 Fidelidad <span id="fidTabBadge" class="fid-badge" style="display:none"></span></div>
       <div class="tab" id="tabTv" style="display:none" onclick="showTab('pTv',this)">📺 TV</div>
       <script>document.addEventListener('DOMContentLoaded',function(){if(window.BP_CONFIG&&BP_CONFIG.tv===true){var _t=document.getElementById('tabTv');if(_t)_t.style.display='';}});</script>
       <div style="position:relative" id="tabMasWrap">
@@ -1229,6 +1230,22 @@
     <div class="pane" id="pStaff">
       <div class="s1-24">
 
+        <!-- Fidelidad: configuracion (solo admin; el servidor tambien lo exige) -->
+        <div class="fid-card fid-cfg" id="fidConfigCard" style="display:none;margin-bottom:14px">
+          <div class="fid-h">Fidelidad · configuración <span class="fid-muted">(solo administración)</span></div>
+          <label class="fid-check"><input type="checkbox" id="fidCfgLoy"> Fidelidad activa (sellos en cada venta)</label>
+          <label class="fid-check"><input type="checkbox" id="fidCfgRem"> Recordatorios por WhatsApp</label>
+          <div class="fid-grid2">
+            <label>Sellos para premio <input class="fid-in" id="fidCfgSellos" type="number" min="2" max="12" step="1"></label>
+            <label>Descuento del premio (%) <input class="fid-in" id="fidCfgDesc" type="number" min="1" max="100" step="1"></label>
+          </div>
+          <label>Dirección del club (https) <input class="fid-in" id="fidCfgUrl" type="url" placeholder="https://…"></label>
+          <div class="fid-act">
+            <button class="fid-btn" onclick="fidGuardarConfig(false)">Guardar</button>
+            <button class="fid-btn ghost" id="fidCfgUndoBtn" onclick="fidDeshacerConfig()" style="display:none">Deshacer último cambio</button>
+          </div>
+          <div id="fidCfgMsg" class="fid-muted" style="margin-top:8px"></div>
+        </div>
         <!-- Admin token -->
         <div class="staff-token-box" id="staffTokenSection">
           <div class="s1-25">Token de administrador</div>
@@ -1364,11 +1381,89 @@
         </div>
       </div>
     </div>
+    <style id="fidCss">
+      .fid-wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:4px 0 40px;width:100%}
+      .fid-full{grid-column:1 / -1}
+      .fid-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px;min-width:0}
+      .fid-h{font-size:13px;font-weight:700;letter-spacing:.02em;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .fid-p{font-size:12px;color:var(--text2);margin:0 0 10px;line-height:1.4}
+      .fid-muted{color:var(--text3);font-size:12px}
+      .fid-ok{color:#1f7a4d;font-weight:600;font-size:12px}
+      .fid-vac{color:var(--text3);font-size:13px;padding:14px 0}
+      .fid-in{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font:inherit;background:var(--surface);color:var(--text);box-sizing:border-box}
+      .fid-btn{min-height:44px;padding:0 14px;border:1px solid var(--text);background:var(--text);color:#fff;border-radius:var(--r);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+      .fid-btn.ghost{background:transparent;color:var(--text)}
+      .fid-btn:disabled{opacity:.45;cursor:default}
+      .fid-badge{background:#d4a843;color:#0a0908;border-radius:20px;font-size:11px;font-weight:700;padding:1px 8px}
+      .fid-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);flex-wrap:wrap}
+      .fid-row-main{min-width:0;font-size:14px;line-height:1.35}
+      .fid-row-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .fid-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+      .fid-grid2 label,.fid-cfg label{font-size:12px;color:var(--text2);display:block}
+      .fid-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
+      .fid-check input{width:20px;height:20px}
+      .fid-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+      .fid-qrfull{position:fixed;inset:0;background:#fff;z-index:9000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;box-sizing:border-box}
+      .fid-qrfull svg{width:min(80vw,70vh);height:auto}
+      .fid-qrclose{position:absolute;top:12px;left:50%;transform:translateX(-50%);min-height:44px;padding:0 18px;border:1px solid #1a1916;background:#fff;border-radius:8px;font:inherit;font-weight:600;cursor:pointer}
+      @media(max-width:700px){
+        .fid-wrap{grid-template-columns:1fr}
+        .fid-grid2{grid-template-columns:1fr}
+        .fid-row-act{width:100%}
+      }
+    </style>
+    <div class="pane" id="pFid">
+      <div class="fid-wrap">
+        <div class="fid-card fid-full" id="fidAlertasCard">
+          <div class="fid-h">Alertas del club <span id="fidAlertasCount" class="fid-badge">0</span></div>
+          <p class="fid-p">Cosas que el club no pudo resolver solo. Revísalas y márcalas como revisadas.</p>
+          <div id="fidAlertas"></div>
+        </div>
+        <div class="fid-card">
+          <div class="fid-h">Código QR para clientes</div>
+          <p class="fid-p">Los clientes escanean este código con su teléfono y reciben su sello. El código cambia solo cada pocos segundos.</p>
+          <button class="fid-btn" onclick="fidAbrirQR()">Mostrar QR a pantalla completa</button>
+        </div>
+        <div class="fid-card">
+          <div class="fid-h">Buscar cliente</div>
+          <input id="fidBuscar" class="fid-in" type="tel" inputmode="numeric" autocomplete="off" placeholder="Teléfono (mínimo 6 dígitos)" oninput="fidBuscarInput(this.value)">
+          <div id="fidBuscarRes" style="margin-top:8px"></div>
+        </div>
+        <div class="fid-card">
+          <div class="fid-h">Presencias de hoy <span id="fidPresentesCount" class="fid-badge">0</span></div>
+          <p class="fid-p">Llegadas registradas hoy. Sin sello hasta que se cobre el servicio. Se muestran nombre y últimos 4 dígitos.</p>
+          <div id="fidPresentes"></div>
+        </div>
+        <div class="fid-card">
+          <div class="fid-h">Entrada manual (cliente sin escanear)</div>
+          <p class="fid-p">Auditada: quién la registra y cuándo. Antes de guardar se muestra nombre y últimos 4 dígitos.</p>
+          <input id="fidManualTel" class="fid-in" type="tel" inputmode="tel" placeholder="Teléfono">
+          <div class="fid-act"><button class="fid-btn ghost" type="button" onclick="fidManualVerificar()">Verificar</button></div>
+          <div id="fidManualOut" style="margin-top:8px"></div>
+        </div>
+        <div class="fid-card fid-full">
+          <div class="fid-h">Presencias por día (últimos 30 días)</div>
+          <p class="fid-p">Escaneadas (QR), manuales (entrada del personal), venta con sello y sin usar (llegó y no se cobró con sello). Solo cuenta; sin nombres ni teléfonos.</p>
+          <div id="fidHistorial"></div>
+        </div>
+        <div class="fid-card fid-full">
+          <div class="fid-h">Por vencer <span id="fidCount" class="fid-badge">0</span></div>
+          <p class="fid-p">Recordatorios por WhatsApp. Al abrir el enlace queda como <b>Abierto en WhatsApp</b>: no sabemos si el cliente lo recibió.</p>
+          <div id="fidVencerList"></div>
+        </div>
+      </div>
+    </div>
+    <div class="fid-qrfull" id="fidQRFull" role="dialog" aria-label="Código QR de fidelidad">
+      <button class="fid-qrclose" onclick="fidCerrarQR()">Cerrar</button>
+      <div id="fidQRSvg"></div>
+      <div id="fidQRTxt" class="fid-muted"></div>
+    </div>
     <div class="pane" id="pClientes">
       <div style="padding-bottom:40px">
         <div style="margin-bottom:10px">
           <input id="clientesSearchInput" type="text" class="staff-input" placeholder="Buscar por nombre o teléfono…" oninput="clientesOnSearchInput(this.value)" style="max-width:320px">
         </div>
+        <div id="fidClientesResumen" class="fid-muted" style="margin-bottom:8px"></div>
         <div class="fbar" style="margin-bottom:6px;flex-wrap:wrap">
           <span style="font-size:11px;color:var(--text3);align-self:center;margin-right:2px">Barbero:</span>
           <div id="clientesBarberoFilters" style="display:contents"></div>
@@ -1616,7 +1711,7 @@ var _BORR_KEY='bp_borradores_cierre';
 var _borr={};
 try{ _borr=JSON.parse(sessionStorage.getItem(_BORR_KEY)||'{}')||{}; }catch(e){ _borr={}; }
 function borrPersistir(){ try{ sessionStorage.setItem(_BORR_KEY,JSON.stringify(_borr)); }catch(e){} }
-function borrClave(id){ var m=/^(prc|pago|prop)-(?:sala|sillas)-(\d+)$/.exec(id||''); return m?m[1]+'-'+m[2]:null; }
+function borrClave(id){ var m=/^(svc|prc|pago|prop)-(?:sala|sillas)-(\d+)$/.exec(id||''); return m?m[1]+'-'+m[2]:null; }
 function borrCapturar(ev){
   var el=ev&&ev.target, k=el&&borrClave(el.id);
   if(!k) return;
@@ -1626,7 +1721,7 @@ document.addEventListener('input',borrCapturar);
 document.addEventListener('change',borrCapturar);
 function borrRestaurar(){
   Object.keys(_borr).forEach(function(k){
-    var m=/^(prc|pago|prop)-(\d+)$/.exec(k); if(!m) return;
+    var m=/^(svc|prc|pago|prop)-(\d+)$/.exec(k); if(!m) return;
     ['sala','sillas'].forEach(function(ctx){
       var el=document.getElementById(m[1]+'-'+ctx+'-'+m[2]);
       if(!el||el.value===_borr[k]) return;
@@ -1933,7 +2028,8 @@ function pruneOutbox(){
   var pending = arr.filter(function(i){ return i.status==='pending'||i.status==='error'; });
   var sent    = arr.filter(function(i){ return i.status==='sent' && new Date(i.sent_at).getTime()>cutoff; });
   if(sent.length>200) sent=sent.slice(-200);
-  writeOutbox(pending.concat(sent));
+  var rejected= arr.filter(function(i){ return i.status==='rejected' && new Date(i.created_at).getTime()>cutoff-6*24*60*60*1000; });   // a week, as a trace
+  writeOutbox(pending.concat(sent, rejected));
 }
 
 function updateSyncBadge(){
@@ -1955,6 +2051,41 @@ function updateSyncBadge(){
   }
 }
 
+// POST /registros refuses a direct sale that would walk around a customer on today's list (charged from Sillas or the
+// panel, where the stamp is added). 'confirmar_otro_cliente' is a question; the other two are final.
+var VENTA_RECHAZADA_POR_COLA={cliente_en_cola:true,cobrar_desde_sillas:true,confirmar_otro_cliente:true};
+function ventaRechazadaPorCola(item, j, porEnviar){
+  var v=item.payload||{};
+  var venta=(v.bnom||v.bid||'')+' · '+(v.snom||'')+' · $'+fmt(v.precio||0)+' · '+(v.hora||'');
+  if(j.error==='confirmar_otro_cliente'&&window.confirm('Esta venta todavía NO se guardó:\n'+venta+'\n\n'+(j.detalle||'')+'\n\nAceptar = es otro cliente, guardarla.\nCancelar = no guardarla.')){
+    var copia=Object.assign({}, item, {payload:Object.assign({}, v, {otro_cliente:true})});
+    updateOutboxItem(item.idempotency_key,{payload:copia.payload});
+    porEnviar.push(copia);
+    return;
+  }
+  updateOutboxItem(item.idempotency_key,{status:'rejected',last_error:j.error});
+  regs=regs.filter(function(x){ return x.id!==v.id; });
+  guardar();
+  renderAll();
+  window.alert('Venta NO registrada:\n'+venta+'\n\n'+(j.detalle||'')+'\n\nSi se imprimió un ticket de esta venta, no vale.');
+}
+// Before a direct sale: is the customer in that barber's chair one who scanned in? cb(false) = go on, cb(true) = go on,
+// the person confirmed it is another customer. cb(null) = cancelled. No answer = go on (the server checks again).
+function revisarSillaEscaneada(b, cb){
+  if(!API_URL||!sessionStorage.getItem('panelJwt')) return cb(false);
+  var corte=window.AbortController?new AbortController():null;
+  var t=corte?setTimeout(function(){ corte.abort(); },4000):null;
+  fetch(API_URL+'/queue/control',{headers:getAuthHeaders(),signal:corte?corte.signal:undefined})
+    .then(function(r){ return r.json(); })
+    .catch(function(){ return null; })
+    .then(function(j){
+      if(t) clearTimeout(t);
+      var sv=j&&j.barberos&&j.barberos[b.id]&&j.barberos[b.id].enServicio;
+      if(!sv||sv.origin!=='qr_scan') return cb(false);
+      if(window.confirm(sv.client_name+' está en la silla de '+b.nombre+' y se anotó escaneando.\n\nSi es esa persona: Cancelar, y cóbrala desde Sillas o Sala (ahí suma su sello).\n\nAceptar = esta venta es de OTRO cliente.')) return cb(true);
+      cb(null);
+    });
+}
 function drainOutbox(){
   if(_draining||!API_URL) return;
   var arr = readOutbox();
@@ -1980,6 +2111,13 @@ function drainOutbox(){
           attempts:(item.attempts||0)+1,
           last_error:'HTTP '+res.status
         });
+        if(res.status===422&&item.endpoint==='/registros'){
+          return res.json().catch(function(){ return null; }).then(function(j){
+            if(j&&VENTA_RECHAZADA_POR_COLA[j.error]) ventaRechazadaPorCola(item, j, toSend);
+            updateSyncBadge();
+            next();
+          });
+        }
       }
       updateSyncBadge();
       next();
@@ -2144,12 +2282,15 @@ function avisoDatosHtml(texto){
 // One mapping from an API sale row to this page's record shape. conCliente
 // adds the client fields — only today's feed shows them, so the per-day
 // localStorage caches of past days don't accumulate client names.
+// Valor completo de una venta: lo cobrado más el premio (cortesía del local). Comisión y ticket promedio usan este valor;
+// la caja, la facturación y la meta usan lo cobrado (r.precio).
+function valorCompleto(r){ return (Number(r.precio)||0)+(Number(r.descuento)||0); }
 function registroDesdeApi(r,conCliente){
   var p=String(r.fecha||'').split('-');
   var o={
     id:r.id, bid:r.bid, bnom:r.bnom,
     sid:r.sid||'custom', snom:r.snom,
-    precio:parseInt(r.precio), pago:r.pago,
+    precio:parseInt(r.precio), descuento:parseInt(r.loyalty_discount_amount||0), pago:r.pago,
     com:parseFloat(r.com), bb:parseInt(r.bb),
     neg:parseInt(r.neg), propina:parseInt(r.propina||0),
     fecha:p.length===3?p[2]+'/'+p[1]+'/'+p[0]:r.fecha,
@@ -2578,6 +2719,569 @@ function initPlToggle(){
   });
 }
 
+// ═══ FIDELIDAD (control: QR, por vencer, buscar, configuracion) ════════════
+// Acciones del personal con sesion de panel. La configuracion es solo admin: el servidor lo exige y aqui solo se oculta.
+// Textos y reglas vienen del servidor; aqui no se calcula ningun sello ni descuento.
+var _fidQRTimer=null, _fidWake=null, _fidConfigPrevia=null, _fidUltimoAnterior=null, _fidBusqTimer=null;
+function fidApi(){ return API_URL+'/api/v2/loyalty/'; }
+function fidFecha(iso){ var p=String(iso||'').split('-'); return p.length===3?(p[2]+'/'+p[1]+'/'+p[0]):''; }
+function fidAplicarRol(){
+  var puede=(_panelRole==='admin'||_panelRole==='encargado');
+  var tab=document.getElementById('tabFid'); if(tab) tab.style.display=puede?'':'none';
+  var card=document.getElementById('fidConfigCard'); if(card) card.style.display=(_panelRole==='admin')?'':'none';
+  if(!puede) return;
+  fidCargarVencer();
+  fidCargarPresentes();
+  fidCargarHistorial();
+  fidCargarAlertas();
+  if(_panelRole==='admin') fidCargarConfig();
+}
+
+// ── Alertas del club (cosas sin resolver: se ven y se marcan revisadas, con registro de quién) ───────────────────
+// El conteo se refresca al abrir la pestaña y cada 60 s mientras el panel está abierto, pero solo si el club está activo:
+// con el club apagado no hay sondeo (se vuelve a mirar al abrir la pestaña).
+var _fidAlertasTimer=null;
+function fidAlertasProgramar(activo){
+  if(activo&&!_fidAlertasTimer) _fidAlertasTimer=setInterval(fidCargarAlertas,60000);
+  if(!activo&&_fidAlertasTimer){ clearInterval(_fidAlertasTimer); _fidAlertasTimer=null; }
+}
+function fidAlertaFecha(iso){
+  try{ return new Date(iso).toLocaleString('es-CL',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; }
+}
+function fidCargarAlertas(){
+  if(!sessionStorage.getItem('panelJwt')||!(_panelRole==='admin'||_panelRole==='encargado')) return;
+  fetch(fidApi()+'alertas',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var box=document.getElementById('fidAlertas'), c=document.getElementById('fidAlertasCount'), tb=document.getElementById('fidTabBadge');
+      if(!j.ok){ if(box) box.innerHTML='<div class="fid-vac">No se pudieron cargar las alertas.</div>'; return; }
+      fidAlertasProgramar(!!j.activo);
+      if(c) c.textContent=String(j.total);
+      if(tb){ tb.textContent=String(j.total); tb.style.display=j.total>0?'':'none'; }
+      if(!box) return;
+      box.innerHTML=j.alertas.length
+        ? j.alertas.map(function(a){
+            var det=[];
+            if(a.cliente) det.push(fidEsc2(a.cliente.nombre)+' ••••'+fidEsc2(a.cliente.ultimos4));
+            if(a.venta) det.push('venta '+fidEsc2(a.venta));
+            if(a.fila) det.push('fila '+fidEsc2(a.fila));
+            if(a.llegada) det.push('llegada '+fidEsc2(a.llegada));
+            return '<div class="fid-row" data-alerta="'+Number(a.id)+'"><div class="fid-row-main"><b>'+fidEsc2(a.texto)+'</b>'
+              +(a.codigo?' <span class="fid-muted">('+fidEsc2(a.codigo)+')</span>':'')
+              +'<div class="fid-muted">'+fidEsc2(fidAlertaFecha(a.creado_en))+(det.length?' · '+det.join(' · '):'')+'</div></div>'
+              +'<button class="fid-btn ghost" type="button" onclick="fidAlertaRevisada('+Number(a.id)+',this)">Marcar revisada</button></div>';
+          }).join('')+(j.total>j.alertas.length?'<div class="fid-muted" style="margin-top:6px">Se muestran las '+j.alertas.length+' más recientes de '+j.total+'.</div>':'')
+        : '<div class="fid-vac">Sin alertas pendientes.</div>';
+    })
+    .catch(function(){ var box=document.getElementById('fidAlertas'); if(box) box.innerHTML='<div class="fid-vac">Error de red.</div>'; });
+}
+function fidAlertaRevisada(id,btn){
+  if(btn) btn.disabled=true;
+  fetch(fidApi()+'alertas/'+Number(id)+'/revisar',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      toast(j.ok?'✓ Alerta marcada como revisada':(j.error==='alerta_no_encontrada'?'Esa alerta ya estaba revisada.':'No se pudo marcar la alerta.'));
+      fidCargarAlertas();
+    })
+    .catch(function(){ if(btn) btn.disabled=false; toast('Error de red.'); });
+}
+
+// ── Por vencer ─────────────────────────────────────────────────────────────
+function fidCargarVencer(){
+  var box=document.getElementById('fidVencerList');
+  if(!box||!sessionStorage.getItem('panelJwt')) return;
+  box.innerHTML='<div class="fid-vac">Cargando…</div>';
+  fetch(fidApi()+'por-vencer',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var count=document.getElementById('fidCount');
+      if(!j.ok){ box.innerHTML='<div class="fid-vac">'+escHtml(j.error||'No se pudo cargar')+'</div>'; if(count) count.textContent='0'; return; }
+      if(!j.activo){ box.innerHTML='<div class="fid-vac">La fidelidad o los recordatorios están desactivados en Administración.</div>'; if(count) count.textContent='0'; return; }
+      var pendientes=j.filas.filter(function(f){ return f.estado_envio==='pendiente'; }).length;
+      if(count) count.textContent=String(pendientes);
+      if(!j.filas.length){ box.innerHTML='<div class="fid-vac">Nadie por vencer.</div>'; return; }
+      box.innerHTML=j.filas.map(fidFilaHtml).join('');
+    })
+    .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red al cargar.</div>'; });
+}
+function fidFilaHtml(f){
+  var tipo=f.tipo==='ciclo'?'Sello final':'Premio por canjear';
+  var accion;
+  if(f.estado_envio==='pendiente') accion='<button class="fid-btn" onclick="fidRecordar('+Number(f.member_id)+',\''+f.tipo+'\','+Number(f.ref_id)+')">Enviar por WhatsApp</button>';
+  else if(f.estado_envio==='enviado') accion='<span class="fid-ok">Abierto en WhatsApp</span>';
+  else accion='<span class="fid-muted">Sin permiso de WhatsApp</span>';
+  return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(f.nombre||'')+'</b><div class="fid-muted">'+tipo+' · vence '+fidFecha(f.vence)+' (en '+Number(f.dias)+' días)</div></div><div class="fid-row-act">'+accion+'</div></div>';
+}
+function fidMensajeError(e){
+  var m={ya_registrado:'Ya se abrió un enlace para este recordatorio.',sin_optin:'El cliente no dio permiso para WhatsApp.',no_pendiente:'Ya no está por vencer.',recordatorios_desactivados:'Los recordatorios están desactivados.',sin_telefono:'El cliente no tiene teléfono.'};
+  return m[e]||'No se pudo registrar el recordatorio.';
+}
+function fidRecordar(memberId,tipo,refId){
+  // Se abre una pestaña en blanco de inmediato (para que el bloqueador no la corte) y luego recibe el enlace.
+  var w=window.open('about:blank','_blank');
+  fetch(fidApi()+'recordatorios',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({member_id:memberId,tipo:tipo,ref_id:refId})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ if(w) w.close(); toast(fidMensajeError(j.error)); fidCargarVencer(); return; }
+      if(w) w.location=j.enlace; else window.open(j.enlace,'_blank');
+      toast('Enlace abierto: queda como “Abierto en WhatsApp”.');
+      fidCargarVencer();
+    })
+    .catch(function(){ if(w) w.close(); toast('Error de red: el recordatorio no se registró.'); });
+}
+
+// ── Buscar cliente (teléfono, mínimo 6 dígitos) y su tarjeta ───────────────────
+function fidBuscarInput(val){
+  clearTimeout(_fidBusqTimer);
+  var d=String(val||'').replace(/\D/g,'');
+  var out=document.getElementById('fidBuscarRes');
+  if(!out) return;
+  if(d.length<6){ out.innerHTML=d.length?'<div class="fid-muted">Escribe al menos 6 dígitos.</div>':''; return; }
+  _fidBusqTimer=setTimeout(function(){
+    fetch(fidApi()+'buscar?q='+encodeURIComponent(d),{headers:getAuthHeaders()})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if(!j.ok){ out.innerHTML='<div class="fid-muted">'+escHtml(j.error||'Error')+'</div>'; return; }
+        if(!j.clientes.length){ out.innerHTML='<div class="fid-muted">Sin coincidencias.</div>'; return; }
+        var ids=j.clientes.map(function(c){ return c.cliente_id; }).join(',');
+        return fetch(fidApi()+'clientes-estado?ids='+encodeURIComponent(ids),{headers:getAuthHeaders()})
+          .then(function(r){ return r.json(); })
+          .then(function(e){
+            out.innerHTML=j.clientes.map(function(c){
+              var st=(e.estado&&e.estado[c.cliente_id])||{inscrito:false};
+              var tarjeta=st.inscrito?('Sellos '+st.sellos_ciclo+'/'+st.sellos_requeridos):'No inscrito en fidelidad';
+              return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(c.nombre||'')+'</b><div class="fid-muted">Tel. ••••'+escHtml(c.ultimos4)+'</div></div><div class="fid-row-act"><span class="fid-muted">'+tarjeta+'</span></div></div>';
+            }).join('');
+          });
+      })
+      .catch(function(){ out.innerHTML='<div class="fid-muted">Error de red.</div>'; });
+  },250);
+}
+
+// ── QR para pantalla completa (se renueva segun la rotacion que informa el servidor) ───
+function fidMensajeQR(e){
+  var m={qr_no_configurado:'El código QR no está configurado en el servidor.',loyalty_desactivado:'La fidelidad está desactivada.',club_url_no_configurada:'Falta la dirección del club: configúrala en Administración.',config_incompleta:'Falta configuración del QR.'};
+  return m[e]||'No se pudo generar el código QR.';
+}
+function fidAbrirQR(){
+  var o=document.getElementById('fidQRFull'); if(!o) return;
+  o.style.display='flex';
+  fidWakeLock(true);
+  fidRefrescarQR();
+}
+function fidCerrarQR(){
+  var o=document.getElementById('fidQRFull'); if(o) o.style.display='none';
+  clearTimeout(_fidQRTimer); _fidQRTimer=null;
+  fidWakeLock(false);
+}
+function fidRefrescarQR(){
+  var svg=document.getElementById('fidQRSvg'), txt=document.getElementById('fidQRTxt');
+  clearTimeout(_fidQRTimer);
+  fetch(fidApi()+'qr',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var o=document.getElementById('fidQRFull');
+      if(!o||o.style.display!=='flex') return;   // closed meanwhile
+      if(!j.ok){ svg.innerHTML=''; txt.textContent=fidMensajeQR(j.error); return; }
+      svg.innerHTML=j.svg;
+      txt.textContent='Se renueva cada '+j.rotacion_seg+' s';
+      _fidQRTimer=setTimeout(fidRefrescarQR, Math.max(200, (j.proxima_en_ms - Date.now()) + 150));
+    })
+    .catch(function(){
+      var o=document.getElementById('fidQRFull');
+      if(!o||o.style.display!=='flex') return;
+      txt.textContent='Sin conexión: reintentando…';
+      _fidQRTimer=setTimeout(fidRefrescarQR,5000);
+    });
+}
+function fidWakeLock(on){
+  try{
+    if(on&&navigator.wakeLock){ navigator.wakeLock.request('screen').then(function(l){ _fidWake=l; }).catch(function(){}); }
+    else if(!on&&_fidWake){ _fidWake.release().catch(function(){}); _fidWake=null; }
+  }catch(e){}
+}
+
+// ── Configuracion (solo admin) ─────────────────────────────────────────────
+function fidCfgMsg(t){ var el=document.getElementById('fidCfgMsg'); if(el) el.textContent=t; }
+function fidCargarConfig(){
+  if(_panelRole!=='admin') return;
+  fetch(fidApi()+'config',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ fidCfgMsg(j.error||'No se pudo cargar la configuración.'); return; }
+      var c=j.config;
+      _fidConfigPrevia=c;
+      document.getElementById('fidCfgLoy').checked=!!c.loyalty_enabled;
+      document.getElementById('fidCfgRem').checked=!!c.reminders_enabled;
+      document.getElementById('fidCfgSellos').value=c.stamps_required;
+      document.getElementById('fidCfgDesc').value=c.discount_pct;
+      document.getElementById('fidCfgUrl').value=c.club_url||'';
+    })
+    .catch(function(){ fidCfgMsg('Error de red al cargar la configuración.'); });
+}
+function fidCfgCambios(){
+  var c=_fidConfigPrevia||{}, out={};
+  var loy=document.getElementById('fidCfgLoy').checked;
+  var rem=document.getElementById('fidCfgRem').checked;
+  var sel=Number(document.getElementById('fidCfgSellos').value);
+  var des=Number(document.getElementById('fidCfgDesc').value);
+  var url=String(document.getElementById('fidCfgUrl').value||'').trim();
+  if(loy!==!!c.loyalty_enabled) out.loyalty_enabled=loy;
+  if(rem!==!!c.reminders_enabled) out.reminders_enabled=rem;
+  if(sel!==Number(c.stamps_required)) out.stamps_required=sel;
+  if(des!==Number(c.discount_pct)) out.discount_pct=des;
+  if(url!==String(c.club_url||'')) out.club_url=url;
+  return out;
+}
+function fidGuardarConfig(confirmar){
+  var cambios=fidCfgCambios();
+  if(!Object.keys(cambios).length){ fidCfgMsg('No hay cambios que guardar.'); return; }
+  fetch(fidApi()+'config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({cambios:cambios,confirmar:!!confirmar})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(j.ok){
+        _fidConfigPrevia=j.config;
+        _fidUltimoAnterior=j.anterior;
+        document.getElementById('fidCfgUndoBtn').style.display='';
+        fidCfgMsg('Guardado. Antes: '+JSON.stringify(j.anterior));
+        return;
+      }
+      var grande=(j.errores||[]).filter(function(e){ return e.error==='cambio_grande_requiere_confirmacion'; })[0];
+      if(grande){
+        if(confirm('El descuento pasaría de '+grande.anterior+'% a '+grande.nuevo+'%. ¿Confirmas el cambio?')) fidGuardarConfig(true);
+        return;
+      }
+      fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||(j.error||'No se guardó.'));
+    })
+    .catch(function(){ fidCfgMsg('Error de red: no se guardó.'); });
+}
+function fidDeshacerConfig(){
+  if(!_fidUltimoAnterior) return;
+  if(!confirm('¿Volver a los valores anteriores?')) return;
+  fetch(fidApi()+'config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({cambios:_fidUltimoAnterior,confirmar:true})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(j.ok){ _fidConfigPrevia=j.config; _fidUltimoAnterior=null; document.getElementById('fidCfgUndoBtn').style.display='none'; fidCargarConfig(); fidCfgMsg('Deshecho.'); }
+      else fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||'No se deshizo.');
+    })
+    .catch(function(){ fidCfgMsg('Error de red: no se deshizo.'); });
+}
+
+// ── Clientes: estado de fidelidad de los clientes listados (resumen) ────────
+function fidClientesResumen(lista){
+  var el=document.getElementById('fidClientesResumen');
+  if(!el) return;
+  var ids=(lista||[]).map(function(c){ return c.id; }).filter(Boolean).slice(0,200);
+  if(!ids.length||_panelRole===null){ el.textContent=''; return; }
+  fetch(fidApi()+'clientes-estado?ids='+encodeURIComponent(ids.join(',')),{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ el.textContent=''; return; }
+      var ins=0, pend=0;
+      Object.keys(j.estado||{}).forEach(function(k){ var s=j.estado[k]; if(s.inscrito){ ins++; if(s.sellos_ciclo>0) pend++; } });
+      el.textContent='Fidelidad: '+ins+' inscritos · '+pend+' con sellos en curso';
+    })
+    .catch(function(){ el.textContent=''; });
+}
+
+// ── Checkout: linea de fidelidad a partir de la respuesta del servidor (campo `loyalty`) ───
+function fidTextoCheckout(l){
+  if(!l) return '';
+  if(l.mensaje) return 'Fidelidad: '+l.mensaje;   // texto del servidor: resultados que nunca deben quedar en silencio
+  switch(l.resultado){
+    case 'sello': return l.premio_emitido!=null?('Fidelidad: sello '+l.sellos_ciclo+'/'+l.sellos_requeridos+' · premio emitido'):('Fidelidad: sello '+l.sellos_ciclo+'/'+l.sellos_requeridos);
+    case 'dia_ya_sellado': return 'Fidelidad: ya tenía sello hoy';
+    case 'ya_sellado': return 'Fidelidad: esta venta ya tenía sello';
+    case 'canje': return 'Fidelidad: premio canjeado';
+    case 'no_miembro': return 'Fidelidad: cliente no inscrito';
+    case 'sin_cliente': return 'Fidelidad: sin cliente, no se sella';
+    case 'en_cola': return 'Fidelidad: sello en cola, se registrará';
+    case 'no_guardado': return 'Fidelidad: sello NO guardado, avisar a administración';
+    case 'sin_presencia': return 'Fidelidad: sin sello, no hay llegada registrada de este cliente hoy';
+    case 'presencia_usada': return 'Fidelidad: esa llegada ya se usó en otra venta';
+    case 'presencia_no_valida': return 'Fidelidad: esa llegada no es válida para esta venta';
+    case 'elegido_sin_sello': return 'Fidelidad: venta sin sello (elegido)';
+    case 'ninguno_elegido': return 'Fidelidad: venta sin sello (elegido)';
+    default: return '';
+  }
+}
+
+// ═══ FIDELIDAD · PRESENCIAS (cobro: elegir la presencia del día; diálogo de conflicto; entrada manual) ═══════════
+// El sello exige una presencia de hoy y un servicio pagado. Antes de cobrar se elige: una presencia, "sin sello" o el
+// teléfono de un cliente sin escanear (entrada manual auditada). Si la cola y la presencia no coinciden, el servidor
+// responde 409 loyalty_mismatch y se pide la decisión; nunca se decide en silencio.
+function fidEsc2(s){ return escHtml(String(s==null?'':s)); }
+function fidModalAbrir(titulo, contenido, alCerrar){
+  var prev=document.getElementById('fidModal'); if(prev) prev.parentNode.removeChild(prev);
+  var o=document.createElement('div');
+  o.id='fidModal';
+  o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-label',titulo);
+  o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box';
+  o.innerHTML='<div style="background:var(--surface,#fff);color:var(--text,#1a1916);border-radius:12px;max-width:440px;width:100%;max-height:90vh;overflow:auto;padding:18px;box-sizing:border-box;box-shadow:0 10px 30px rgba(0,0,0,.3)">'
+    +'<div style="font-size:16px;font-weight:700;margin-bottom:10px">'+fidEsc2(titulo)+'</div>'+contenido+'</div>';
+  document.body.appendChild(o);
+  var cerrado=false;
+  function cerrar(valor){ if(cerrado) return; cerrado=true; document.removeEventListener('keydown',onKey); if(o.parentNode) o.parentNode.removeChild(o); if(alCerrar) alCerrar(valor); }
+  function onKey(e){ if(e.key==='Escape') cerrar(null); }
+  document.addEventListener('keydown',onKey);
+  return { el:o, cerrar:cerrar };
+}
+function fidOpcion(name, value, texto, marcada){
+  return '<label class="fid-check" style="display:flex;gap:10px;align-items:flex-start;min-height:44px;font-size:14px;margin:4px 0">'
+    +'<input type="radio" name="'+name+'" value="'+fidEsc2(value)+'"'+(marcada?' checked':'')+' style="margin-top:3px"><span>'+texto+'</span></label>';
+}
+
+// The summary of Sala's Cobrar, in the panel's own dialog (it replaced the browser's confirm). It comes AFTER the reward and stamp windows, so
+// the amount it shows is the one that will be charged: with a reward, the list price, the reward line and the final total.
+// d: { cliente, barbero, servicio, pago, precio, descuento, premioDe, propina, productos:[{nombre,total}], productosTotal, bbTotal, negTotal }
+function fidResumenCierre(d, alCerrar){
+  var f=function(a,b,fuerte){ return '<div style="display:flex;justify-content:space-between;gap:12px;font-size:'+(fuerte?'18':'14')+'px;margin:3px 0'+(fuerte?';font-weight:700;border-top:1px solid var(--border,#ddd);padding-top:6px':'')+'"><span>'+a+'</span><span style="font-family:var(--mono)">'+b+'</span></div>'; };
+  var total=d.precio-(d.descuento||0)+d.productosTotal;
+  var contenido=f('Cliente',fidEsc2(d.cliente||'—'))+f('Barbero',fidEsc2(d.barbero))+f('Servicio',fidEsc2(d.servicio||'—'))+f('Pago',fidEsc2(d.pago))
+    +f('Precio','$'+fmt(d.precio))
+    +(d.descuento>0?f('Premio de fidelidad'+(d.premioDe?' ('+fidEsc2(d.premioDe)+')':''),'−$'+fmt(d.descuento)):'')
+    +d.productos.map(function(p){ return f(fidEsc2(p.nombre),'$'+fmt(p.total)); }).join('')
+    +(d.propina>0?f('Propina (aparte)','$'+fmt(d.propina)):'')
+    +f('TOTAL A COBRAR','$'+fmt(total),true)
+    +'<div class="fid-muted" style="margin-top:8px">Barbero recibe $'+fmt(d.bbTotal+d.propina)+(d.propina>0?' (incluye propina)':'')+'. Negocio retiene $'+fmt(d.negTotal)+'.'
+    +(d.descuento>0?' La comisión se calcula sobre el precio de $'+fmt(d.precio)+'.':'')+'</div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidResumenOk" type="button">Cerrar servicio y generar ticket</button><button class="fid-btn ghost" id="fidResumenNo" type="button">Cancelar</button></div>';
+  var m=fidModalAbrir('Resumen del servicio', contenido, function(v){ alCerrar(v===true); });
+  m.el.querySelector('#fidResumenOk').addEventListener('click',function(){ m.cerrar(true); });
+  m.el.querySelector('#fidResumenNo').addEventListener('click',function(){ m.cerrar(null); });
+}
+// Cobro: decide la presencia antes de cerrar. cb(extra) con { loyalty_presence_id } | { loyalty_sin_sello: true } | {}, o cb(null) si se cancela.
+// El premio se pregunta ANTES del sello: una venta con premio no suma sello.
+function fidConLoyalty(ed, body, cb, productosTotal){
+  if(!_panelRole||!sessionStorage.getItem('panelJwt')) return cb(body);
+  fidConsultarPremio(body).then(function(info){
+    if(!info.activo) return cb(body);
+    body=Object.assign({}, body, {loyalty_redeem_checked:true});   // este cobro SÍ preguntó por el premio: el servidor no avisa de "premio no ofrecido"
+    if(info.premio&&info.premio.descuento>0) return fidOfrecerPremio(ed, body, cb, productosTotal, info, null);
+    fidElegirSello(ed, body, cb, productosTotal);
+  }, function(){
+    // Sin respuesta no se sabe si hay premio: no se cobra en silencio como si no lo hubiera.
+    var m=fidModalAbrir('No se pudo revisar el premio','<div class="fid-muted">No se sabe si este cliente tiene un premio disponible.</div>'
+      +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidSinRevisar" type="button">Cobrar sin premio</button><button class="fid-btn ghost" id="fidSinRevisarNo" type="button">Cancelar</button></div>',
+      function(v){ if(!v){ fidCierreCancelado(); return; } fidElegirSello(ed, body, cb, productosTotal); });
+    m.el.querySelector('#fidSinRevisar').addEventListener('click',function(){ m.cerrar(true); });
+    m.el.querySelector('#fidSinRevisarNo').addEventListener('click',function(){ m.cerrar(null); });
+  });
+}
+function fidCierreCancelado(){ toast('Cierre cancelado: no se cobró.'); }
+function fidConsultarPremio(body, telefono){
+  var p={queue_id:Number(body.queue_id)};
+  if(body.precio>0) p.precio=body.precio;
+  if(body.service) p.service=body.service;
+  if(telefono) p.telefono=telefono;
+  return fetch(fidApi()+'premio',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify(p)})
+    .then(function(r){ return r.json(); })
+    .then(function(j){ if(!j.ok) throw new Error(j.error||'error'); return j; });
+}
+function fidOfrecerPremio(ed, body, cb, productosTotal, info, telefono){
+  var pr=info.premio, prods=productosTotal||0, total=pr.a_cobrar+prods;
+  var linea=function(a,b){ return '<div style="display:flex;justify-content:space-between;gap:12px;font-size:14px;margin:3px 0"><span>'+a+'</span><span style="font-family:var(--mono)">'+b+'</span></div>'; };
+  var dueno='<div style="font-size:20px;font-weight:700;line-height:1.2">'+fidEsc2(info.miembro.nombre)+' <span style="font-family:var(--mono)">••••'+fidEsc2(info.miembro.ultimos4)+'</span></div>';
+  var contenido=(info.otra_persona?'<div style="background:#fff3cd;color:#664d03;border:1px solid #e0b84a;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:14px"><b>Este premio es de OTRA persona</b>, no del cliente de esta fila. Confirma que se aplica a este servicio. Queda registrado.</div>':'')
+    +'<div style="margin-bottom:8px"><div class="fid-muted">Premio de</div>'+dueno+'<div class="fid-muted">válido hasta '+fidFecha(pr.vence_el)+'</div></div>'
+    +linea('Servicio','$'+fmt(info.precio_servicio))
+    +linea('Premio de fidelidad','−$'+fmt(pr.descuento))
+    +(prods>0?linea('Productos','$'+fmt(prods)):'')
+    +'<div style="display:flex;justify-content:space-between;font-size:18px;font-weight:700;border-top:1px solid var(--border,#ddd);margin-top:6px;padding-top:6px"><span>Cobrar al cliente</span><span>$'+fmt(total)+'</span></div>'
+    +'<div class="fid-muted" style="margin-top:8px">La comisión del barbero se calcula sobre $'+fmt(info.precio_servicio)+'. Esta visita no suma sello.</div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidPremioUsar" type="button">Usar premio'+(info.otra_persona?' de '+fidEsc2(info.miembro.nombre):'')+' y cobrar $'+fmt(total)+'</button>'
+    +'<button class="fid-btn ghost" id="fidPremioSin" type="button">Cobrar sin premio</button><button class="fid-btn ghost" id="fidPremioNo" type="button">Cancelar</button></div>';
+  var m=fidModalAbrir('Premio disponible', contenido, function(v){
+    if(!v){ fidCierreCancelado(); return; }
+    if(v==='sin'){ fidElegirSello(ed, body, cb, productosTotal); return; }
+    var extra={loyalty_redeem_id:pr.id}; if(telefono) extra.loyalty_redeem_phone=telefono;
+    cb(Object.assign({}, body, extra), { descuento: pr.descuento, miembro: info.miembro.nombre });   // the summary after this window shows the discount
+  });
+  m.el.querySelector('#fidPremioUsar').addEventListener('click',function(){ m.cerrar('usar'); });
+  m.el.querySelector('#fidPremioSin').addEventListener('click',function(){ m.cerrar('sin'); });
+  m.el.querySelector('#fidPremioNo').addEventListener('click',function(){ m.cerrar(null); });
+}
+function fidPremioPorTelefono(ed, body, cb, productosTotal){
+  var contenido='<input id="fidPremioTel" class="fid-in" type="tel" inputmode="tel" placeholder="Teléfono del cliente con premio" style="margin-bottom:6px">'
+    +'<div id="fidPremioMsg" class="fid-muted" style="min-height:18px"></div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidPremioBuscar" type="button">Buscar premio</button><button class="fid-btn ghost" id="fidPremioVolver" type="button">Volver</button></div>';
+  var m=fidModalAbrir('Canjear premio con teléfono', contenido, function(v){
+    if(!v){ fidCierreCancelado(); return; }
+    if(v==='volver'){ fidElegirSello(ed, body, cb, productosTotal); return; }
+    fidOfrecerPremio(ed, body, cb, productosTotal, v.info, v.telefono);
+  });
+  var msg=m.el.querySelector('#fidPremioMsg');
+  m.el.querySelector('#fidPremioBuscar').addEventListener('click',function(){
+    var tel=m.el.querySelector('#fidPremioTel').value;
+    msg.textContent='Buscando…';
+    fidConsultarPremio(body, tel).then(function(info){
+      if(info.premio&&info.premio.descuento>0){ m.cerrar({info:info,telefono:tel}); return; }
+      msg.textContent=info.motivo==='sin_premio'?info.miembro.nombre+' no tiene un premio disponible.'
+        :info.motivo==='telefono_invalido'?'Revisa el número.':'Ese teléfono no tiene tarjeta de sellos.';
+    }, function(){ msg.textContent='No se pudo consultar. Intenta de nuevo.'; });
+  });
+  m.el.querySelector('#fidPremioVolver').addEventListener('click',function(){ m.cerrar('volver'); });
+}
+function fidElegirSello(ed, body, cb, productosTotal){
+  fetch(fidApi()+'presentes-hoy',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok||!j.activo) return cb(body);
+      fidModalPresencia(ed, j.presentes||[], function(extra){
+        if(extra===null){ fidCierreCancelado(); return; }
+        if(extra.porTelefono){ fidPremioPorTelefono(ed, body, cb, productosTotal); return; }
+        cb(Object.assign({}, body, extra));
+      });
+    })
+    .catch(function(){ cb(body); });
+}
+// What staff read for each refusal of the manual arrival (never the raw code). c: the server's answer.
+function fidTextoPresenciaManual(c){
+  if(c&&c.mensaje) return c.mensaje;
+  switch(c&&c.error){
+    case 'ya_sello_hoy': case 'ya_usada_hoy': return 'Este cliente ya recibió su sello hoy (máximo uno por día)';
+    case 'no_inscrito': return 'Ese teléfono no tiene tarjeta de sellos.';
+    case 'telefono_invalido': return 'Revisa el número.';
+    case 'desactivado': return 'El club de sellos está desactivado.';
+    default: return 'No se pudo registrar la presencia. Intenta de nuevo.';
+  }
+}
+function fidModalPresencia(ed, presentes, cb){
+  var filas=presentes.map(function(p,i){
+    // Pre-selected only when the queue customer and the presence are the same customer (identity). Never by first name.
+    var marca=!!(ed&&ed.cliente_id&&p.cliente_id&&p.cliente_id===ed.cliente_id);
+    return fidOpcion('fidP', 'p:'+p.presencia_id, fidEsc2(p.nombre)+' · ••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' <span class="fid-muted">(manual)</span>':''), marca);
+  }).join('');
+  var sinNada=presentes.length===0?'<div class="fid-muted" style="margin:6px 0">No hay llegadas pendientes de sello hoy.</div>':'';
+  var contenido='<div class="fid-muted" style="margin-bottom:6px">Cliente de la cola: '+fidEsc2((ed&&ed.client_name)||'—')+'</div>'
+    +sinNada+filas
+    +fidOpcion('fidP','sin','Sin sello para esta venta',false)
+    +fidOpcion('fidP','manual','Cliente sin escanear: entrar su teléfono',false)
+    +'<div id="fidAviso" role="status" style="display:none;margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#664d03;border:1px solid #e0b84a;font-size:14px"></div>'
+    +'<div id="fidManualBox" style="display:none;margin:6px 0 4px 26px">'
+      +'<input id="fidModalTel" class="fid-in" type="tel" inputmode="tel" placeholder="Teléfono" style="margin-bottom:6px">'
+      +'<div class="fid-act" style="margin-top:0"><button class="fid-btn ghost" id="fidManualVer" type="button">Verificar</button></div>'
+      +'<div id="fidManualPrev" class="fid-muted" style="margin-top:6px"></div>'
+    +'</div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidModalOk" type="button">Continuar</button><button class="fid-btn ghost" id="fidModalNo" type="button">Cancelar</button><button class="fid-btn ghost" id="fidModalPremioTel" type="button">Canjear premio con teléfono</button></div>';
+  var m=fidModalAbrir('Sello de fidelidad', contenido, function(v){ cb(v); });
+  var manualId=null;
+  var box=m.el.querySelector('#fidManualBox');
+  var aviso=m.el.querySelector('#fidAviso');
+  // A refusal: the reason stays on screen and the dialog moves to "Sin sello para esta venta", so staff can press Continuar.
+  var rechazar=function(c){
+    manualId=null;
+    aviso.textContent=fidTextoPresenciaManual(c).replace(/[.\s]*$/,'')+'. La venta seguirá sin sello.'; aviso.style.display='block';
+    var sin=m.el.querySelector('input[name="fidP"][value="sin"]'); if(sin) sin.checked=true;
+    box.style.display='none';
+  };
+  m.el.querySelectorAll('input[name="fidP"]').forEach(function(r){ r.addEventListener('change',function(){ if(r.checked&&r.value!=='sin') aviso.style.display='none'; }); });
+  m.el.querySelectorAll('input[name="fidP"]').forEach(function(r){ r.addEventListener('change',function(){ box.style.display=(r.value==='manual'&&r.checked)?'block':'none'; }); });
+  // Editing the number clears what was said about the previous one, and a presence confirmed for the previous number no longer counts.
+  m.el.querySelector('#fidModalTel').addEventListener('input',function(){ var p=m.el.querySelector('#fidManualPrev'); if(p) p.textContent=''; manualId=null; });
+  m.el.querySelector('#fidManualVer').addEventListener('click',function(){
+    var tel=m.el.querySelector('#fidModalTel').value;
+    var prev0=m.el.querySelector('#fidManualPrev'); if(prev0) prev0.textContent='Verificando…'; manualId=null;
+    fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        var prev=m.el.querySelector('#fidManualPrev');
+        if(!j.ok){ prev.textContent=fidTextoPresenciaManual(j); manualId=null; return; }
+        if(j.ya_sello_hoy){ prev.textContent=''; rechazar(j); return; }   // the day is closed for this customer: say why now, not after Confirmar
+        prev.innerHTML='Cliente: <b>'+fidEsc2(j.nombre)+'</b> · ••••'+fidEsc2(j.ultimos4)+' <button class="fid-btn" id="fidManualOkBtn" type="button" style="margin-left:6px">Confirmar presencia</button>';
+        prev.querySelector('#fidManualOkBtn').addEventListener('click',function(){
+          fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel,confirmar:true})})
+            .then(function(r){ return r.json(); })
+            .then(function(c){
+              if(!c.ok){ prev.textContent=''; rechazar(c); return; }
+              manualId=c.presencia_id; prev.innerHTML='Presencia registrada (auditada): <b>'+fidEsc2(c.nombre)+'</b>';
+            }).catch(function(){ prev.textContent=''; rechazar(null); });
+        });
+      }).catch(function(){ var p=m.el.querySelector('#fidManualPrev'); if(p) p.textContent=fidTextoPresenciaManual(null); });
+  });
+  m.el.querySelector('#fidModalNo').addEventListener('click',function(){ m.cerrar(null); });
+  m.el.querySelector('#fidModalPremioTel').addEventListener('click',function(){ m.cerrar({porTelefono:true}); });
+  m.el.querySelector('#fidModalOk').addEventListener('click',function(){
+    var v=(m.el.querySelector('input[name="fidP"]:checked')||{}).value;
+    if(!v){ toast('Elige una opción.'); return; }
+    if(v==='sin'){ m.cerrar({loyalty_sin_sello:true}); return; }
+    if(v==='manual'){
+      if(!manualId){ toast('Verifica y confirma la presencia del teléfono primero.'); return; }
+      m.cerrar({loyalty_presence_id:manualId}); return;
+    }
+    m.cerrar({loyalty_presence_id:Number(v.slice(2))});
+  });
+}
+
+// Diálogo de conflicto: la cola y la presencia son de distintos clientes. La decisión es de la persona que cobra.
+function fidElegirMismatch(j, cb){
+  var p=j.presencia||{}, c=j.cola||{};
+  var contenido='<div class="fid-muted" style="margin-bottom:8px">'+fidEsc2(j.detalle||'Cliente de la cola y presencia no coinciden.')+'</div>'
+    +fidOpcion('fidM','presencia','Sumar el sello a la presencia: <b>'+fidEsc2(p.nombre)+'</b> · ••••'+fidEsc2(p.ultimos4),true)
+    +fidOpcion('fidM','cola','Sumar el sello a quien está en cola: <b>'+fidEsc2(c.nombre)+'</b> · ••••'+fidEsc2(c.ultimos4),false)
+    +fidOpcion('fidM','ninguno','No sumar sello a ninguno',false)
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidMOk" type="button">Confirmar y cobrar</button><button class="fid-btn ghost" id="fidMNo" type="button">Cancelar</button></div>';
+  var m=fidModalAbrir('Presencia y cliente no coinciden', contenido, function(v){ cb(v); });
+  m.el.querySelector('#fidMNo').addEventListener('click',function(){ m.cerrar(null); });
+  m.el.querySelector('#fidMOk').addEventListener('click',function(){
+    var v=(m.el.querySelector('input[name="fidM"]:checked')||{}).value;
+    m.cerrar(v||null);
+  });
+}
+
+
+// Historial de presencias: 30 días, solo cuentas (escaneadas, manuales, con sello, sin usar).
+function fidCargarHistorial(){
+  var box=document.getElementById('fidHistorial'); if(!box||!sessionStorage.getItem('panelJwt')) return;
+  fetch(fidApi()+'presencias/historial',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ box.innerHTML='<div class="fid-vac">No se pudo cargar el historial.</div>'; return; }
+      var n=function(v){ return '<td style="text-align:right;padding:6px 4px">'+Number(v)+'</td>'; };
+      var filas=j.dias.map(function(d){ return '<tr style="border-bottom:1px solid var(--border)"><td style="padding:6px 4px">'+fidFecha(d.dia)+'</td>'+n(d.escaneadas)+n(d.manuales)+n(d.consumidas)+n(d.sin_usar)+'</tr>'; }).join('');
+      box.innerHTML='<div style="overflow-x:auto"><table id="fidHistTabla" style="width:100%;border-collapse:collapse;font-size:13px;min-width:420px"><thead><tr style="border-bottom:2px solid var(--border)">'
+        +'<th style="text-align:left;padding:6px 4px">Día</th><th style="text-align:right;padding:6px 4px">Escaneadas</th><th style="text-align:right;padding:6px 4px">Manuales</th><th style="text-align:right;padding:6px 4px">Con sello</th><th style="text-align:right;padding:6px 4px">Sin usar</th>'
+        +'</tr></thead><tbody>'+filas+'</tbody></table></div>';
+    })
+    .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red.</div>'; });
+}
+
+// Fidelidad tab: presencias de hoy (sin sello todavía) y entrada manual con vista previa.
+function fidCargarPresentes(){
+  var box=document.getElementById('fidPresentes'); if(!box||!sessionStorage.getItem('panelJwt')) return;
+  fetch(fidApi()+'presentes-hoy',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var c=document.getElementById('fidPresentesCount');
+      if(!j.ok){ box.innerHTML='<div class="fid-vac">No se pudo cargar.</div>'; if(c) c.textContent='0'; return; }
+      if(!j.activo){ box.innerHTML='<div class="fid-vac">Fidelidad desactivada.</div>'; if(c) c.textContent='0'; return; }
+      if(c) c.textContent=String(j.presentes.length);
+      box.innerHTML=j.presentes.length
+        ? j.presentes.map(function(p){ return '<div class="fid-row"><div class="fid-row-main"><b>'+fidEsc2(p.nombre)+'</b> <span class="fid-muted">••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' · manual':'')+'</span></div></div>'; }).join('')
+        : '<div class="fid-vac">No hay llegadas pendientes de sello hoy.</div>';
+    })
+    .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red.</div>'; });
+}
+function fidManualVerificar(){
+  var tel=document.getElementById('fidManualTel').value, out=document.getElementById('fidManualOut');
+  out.innerHTML='';
+  fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ out.innerHTML='<div class="fid-muted">'+(j.error==='no_inscrito'?'Ese teléfono no tiene tarjeta de sellos.':'No se pudo verificar el teléfono.')+'</div>'; return; }
+      out.innerHTML='<div style="margin:6px 0">Cliente: <b>'+fidEsc2(j.nombre)+'</b> · ••••'+fidEsc2(j.ultimos4)+'</div><div class="fid-act" style="margin-top:0"><button class="fid-btn" id="fidManualConf" type="button">Confirmar presencia</button></div>';
+      document.getElementById('fidManualConf').addEventListener('click',function(){
+        fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel,confirmar:true})})
+          .then(function(r){ return r.json(); })
+          .then(function(c){
+            if(!c.ok){ out.innerHTML='<div class="fid-muted">No se registró: '+fidEsc2(c.error||'')+'</div>'; return; }
+            out.innerHTML='<div class="fid-ok">Presencia registrada: '+fidEsc2(c.nombre)+' ••••'+fidEsc2(c.ultimos4)+' (auditada)</div>';
+            document.getElementById('fidManualTel').value='';
+            fidCargarPresentes();
+          });
+      });
+    });
+}
 // ═══ INIT ════════════════════════════════════════════════
 function init(){
   initPlToggle();
@@ -2917,7 +3621,19 @@ function chkBtn(){
 }
 
 // ═══ REGISTRAR ═══════════════════════════════════════════
+var _revisandoVenta=false;   // a second click while the chair is being checked must not sell twice
 function registrar(){
+  if(!sel.b||!sel.s||!sel.p||_revisandoVenta)return;
+  var barbero=find(BB,sel.b), elegido=[sel.b,sel.s,sel.p,sel.propina||0].join('|');
+  _revisandoVenta=true;
+  revisarSillaEscaneada(barbero, function(otroCliente){
+    _revisandoVenta=false;
+    if(otroCliente===null) return;
+    if([sel.b,sel.s,sel.p,sel.propina||0].join('|')!==elegido) return;   // the form changed while checking
+    _registrarVenta(otroCliente);
+  });
+}
+function _registrarVenta(otroCliente){
   if(!sel.b||!sel.s||!sel.p)return;
   var b=find(BB,sel.b),p=sel.p;
   var s=find(SS,sel.s);
@@ -2954,6 +3670,7 @@ function registrar(){
     ts:now.getTime()
   };
   // Calcular número de servicio y acumulados para este barbero
+  if(otroCliente) r.otro_cliente=true;
   var svcAnteriores = regs.filter(function(x){ return x.bid === r.bid; });
   r.numServicio = svcAnteriores.length + 1;
 
@@ -4006,6 +4723,7 @@ function showTab(id,el){
 // switched panes: Comisiones, Períodos and Meta stayed empty.)
 function _alAbrirPestana(id){
   if(id==='pTv')tvEntrar();
+  if(id==='pFid')fidCargarAlertas();
   if(id==='pSum')renderSum();
   if(id==='pCierre')renderCierre();
   if(id==='pCaja')renderCaja();
@@ -4073,7 +4791,11 @@ function mkTktHtml(r){
     +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Forma de pago:</span><span>'+_escHtml(etiquetaPago(r.pago))+'</span></div>'
     +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Comisión:</span><span>'+Math.round(r.com*100)+'%</span></div>'
     +'<div style="border-top:1px dashed #000;margin:4px 0"></div>'
-    +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Precio servicio:</span><span>$'+fmt(r.precio)+'</span></div>'
+    +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Precio servicio:</span><span>$'+fmt(valorCompleto(r))+'</span></div>'
+    +(r.descuento>0
+      ? '<div style="display:flex;justify-content:space-between;font-size:10px"><span>Premio (cortesía):</span><span>−$'+fmt(r.descuento)+'</span></div>'
+        +'<div style="display:flex;justify-content:space-between;font-size:10px"><span>Cliente paga:</span><span>$'+fmt(r.precio)+'</span></div>'
+      : '')
     +'<div style="text-align:center;font-size:14px;font-weight:bold;margin:5px 0">A COBRAR: $'+fmt(r.bb)+'</div>'
  
     +(r.propina>0
@@ -4321,7 +5043,7 @@ function generarHTMLA4(fecha, recs, gastosParam){
     +'<div class="doc-title">Cierre de Jornada · '+escHtml(fecha)+'</div>'
     +'<div class="kpis" style="grid-template-columns:repeat(4,1fr)">'   // 4 + 3 en dos filas: con 7 columnas la última tarjeta salía cortada (cada cifra necesita más que 1/7 del ancho)
     +'<div class="kpi"><div class="kpi-lbl">Servicios</div><div class="kpi-val">'+cnt+'</div></div>'
-    +'<div class="kpi"><div class="kpi-lbl">Ticket promedio</div><div class="kpi-val">$'+fmt(cnt>0?Math.round(tot/cnt):0)+'</div></div>'
+    +'<div class="kpi"><div class="kpi-lbl">Ticket promedio</div><div class="kpi-val">$'+fmt(cnt>0?Math.round(recs.reduce(function(a,r){return a+valorCompleto(r);},0)/cnt):0)+'</div></div>'
     +'<div class="kpi"><div class="kpi-lbl">Facturación total</div><div class="kpi-val a">$'+fmt(tot)+'</div></div>'
     +'<div class="kpi"><div class="kpi-lbl">Comisiones barberos</div><div class="kpi-val g">$'+fmt(pagoBarbero(recs).comision)+'</div></div>'
     +'<div class="kpi"><div class="kpi-lbl">Propinas</div><div class="kpi-val g">$'+fmt(pagoBarbero(recs).propina)+'</div></div>'
@@ -7345,7 +8067,30 @@ function salaCheckin(){
     bebida=bebidaSel;
   }
 
-  _doCheckin(nombre, bid, svc, tel, bebida, bebidaEsOtro);
+  salaRevisarEscaneo(tel, function(otraPersona){
+    _doCheckin(nombre, bid, svc, tel, bebida, bebidaEsOtro, otraPersona);
+  });
+}
+// cb(false) = go on (the server reuses the row of a scan) · cb(true) = another person · no call = cancelled.
+// A failed lookup goes on: the server's own answer to a repeated phone is to reuse, never to duplicate.
+function salaRevisarEscaneo(tel, cb){
+  if(!tel||!sessionStorage.getItem('panelJwt')) return cb(false);
+  fetch(API_URL+'/queue/control/abierta-hoy?phone='+encodeURIComponent(tel),{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .catch(function(){ return null; })
+    .then(function(j){
+      if(!j||!j.ok||!j.por_escaneo) return cb(false);
+      var contenido='<div class="fid-muted" style="margin-bottom:8px">Ese teléfono ya está en la lista por escaneo: <b>'+fidEsc2(j.nombre||'—')+'</b>.</div>'
+        +fidOpcion('colaQ','misma','Es la misma persona: actualizar su turno con este barbero y servicio',true)
+        +fidOpcion('colaQ','otra','Es otra persona: anotarla aparte, sin teléfono',false)
+        +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="colaQOk" type="button">Anotar</button><button class="fid-btn ghost" id="colaQNo" type="button">Cancelar</button></div>';
+      var m=fidModalAbrir('Ya está en la lista', contenido, function(v){ if(v) cb(v==='otra'); });
+      m.el.querySelector('#colaQNo').addEventListener('click',function(){ m.cerrar(null); });
+      m.el.querySelector('#colaQOk').addEventListener('click',function(){
+        var v=(m.el.querySelector('input[name="colaQ"]:checked')||{}).value;
+        m.cerrar(v||null);
+      });
+    });
 }
 
 // "Primer disponible" ranks free barbers by their last sale today, so it
@@ -7389,20 +8134,21 @@ function _resolverPrimerDisponible(callback){
   });
 }
 
-function _doCheckin(nombre, bid, svc, tel, bebida, bebidaEsOtro){
+function _doCheckin(nombre, bid, svc, tel, bebida, bebidaEsOtro, otraPersona){
   fetch(API_URL+'/queue/control/checkin',{
     method:'POST',headers:getJsonAuthHeaders(),
-    body:JSON.stringify({client_name:nombre,phone:tel||null,bid:bid,service:svc,bebida:bebida||null,bebida_es_otro:!!bebidaEsOtro})
+    body:JSON.stringify({client_name:nombre,phone:tel||null,bid:bid,service:svc,bebida:bebida||null,bebida_es_otro:!!bebidaEsOtro,otra_persona:otraPersona===true?true:undefined})
   }).then(function(r){return r.json();})
     .then(function(j){
-      if(!j.ok){toast('Error: '+(j.error||'sin respuesta'));return;}
+      if(!j.ok){toast('Error: '+(j.detalle||j.error||'sin respuesta'));return;}
       var nb=bid==='any'?'sala de espera':(BB.find(function(b){return b.id===bid;})||{}).nombre||bid;
       var waitLbl=bid==='any'?'esperando barbero':'~'+j.estimated_wait_min+' min';
-      toast('✓ '+nombre+' en '+nb+' · '+waitLbl);
+      if(j.reutilizada) toast('✓ '+nombre+' ya estaba en la lista (escaneo): se actualizó su turno'+(j.resolved_barber_name?' con '+j.resolved_barber_name:''));
+      else toast('✓ '+nombre+' en '+nb+' · '+waitLbl);
       // Make this client searchable in the phone-autocomplete index right
       // away, without waiting for the 10min background refresh. No last-visit
       // fields yet — those only exist once the service is actually closed.
-      if(j.cliente_id && tel) salaActualizarIndiceCliente({ id:j.cliente_id, nombre:nombre, telefono:tel });
+      if(j.cliente_id && tel && !j.reutilizada) salaActualizarIndiceCliente({ id:j.cliente_id, nombre:nombre, telefono:tel });
       document.getElementById('sala-tel').value='';
       var salaNombreEl=document.getElementById('sala-nombre');
       salaNombreEl.readOnly=false;
@@ -7456,6 +8202,56 @@ function salaActualizarTotalCard(ctx,q){
   var ed=_salaEditorData[q]||{};
   el.textContent='Total a cobrar: $'+fmt((parseInt(p.value)||0)+salaSumaProductos(ed.productosAdjuntos));
 }
+// A customer who joined the list by scanning the code of the shop has no service yet. The label is the server's
+// (barberpilot-api services/loyalty/cola.js): it is never a sale, so the closing must name a real service.
+function esSinServicio(s){ return String(s==null?'':s).trim().toLowerCase()==='por definir'; }
+function colaInsignias(e){
+  var est='display:inline-block;margin-left:5px;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:700;vertical-align:middle;';
+  var h='';
+  if(e&&e.origin==='qr_scan') h+='<span style="'+est+'background:#1a1916;color:#fff" title="Se anotó escaneando el código del local">QR</span>';
+  if(e&&e.preferred_barber) h+='<span style="'+est+'background:#fef3c7;color:#92400e">Prefiere: '+escHtml(e.preferred_barber)+'</span>';
+  return h;
+}
+function colaBtnNoSePresento(e){
+  if(!e||e.origin!=='qr_scan') return '';
+  return '<button type="button" onclick="salaNoSePresento('+Number(e.queue_id)+')" title="Se fue sin atenderse: no hay cobro ni sello" '
+    +'style="padding:2px 8px;font-size:10px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;color:var(--err);white-space:nowrap">No se presentó</button>';
+}
+function salaNoSePresento(queue_id){
+  if(!API_URL) return;
+  var d=_salaEditorData[queue_id]||{};
+  // The panel's own dialog (not the browser's confirm): same look as the other dialogs, and it never blocks the page.
+  var m=fidModalAbrir('¿No se presentó?',
+    '<div style="font-size:14px;margin-bottom:4px"><b>'+fidEsc2(d.client_name||'Esta persona')+'</b> sale de la lista sin cobro y sin sello.</div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidNoSePresento" type="button">Sí, no se presentó</button>'
+    +'<button class="fid-btn ghost" id="fidNoSePresentoNo" type="button">Cancelar</button></div>',
+    function(v){
+      if(!v) return;   // cancelled (button, Escape): nothing is sent
+      llamarConResultado(API_URL+'/queue/control/no-presentado',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({queue_id:queue_id})})
+        .then(function(x){
+          toast(x.ok?'✓ Marcado como no se presentó':'No se pudo marcar: '+x.error);
+          _refrescarSalaYSillas();
+        });
+    });
+  m.el.querySelector('#fidNoSePresento').addEventListener('click',function(){ m.cerrar(true); });
+  m.el.querySelector('#fidNoSePresentoNo').addEventListener('click',function(){ m.cerrar(null); });
+}
+// The services a closing can name: the catalog of the server (SS = active, with price). Choosing one brings its price.
+function salaSelectorServicioHtml(ctx,q){
+  var h='<select id="svc-'+ctx+'-'+q+'" aria-label="Servicio realizado" onchange="salaElegirServicio(\''+ctx+'\','+q+')" '
+    +'style="flex:1 0 100%;padding:7px 8px;border:2px solid #d97706;border-radius:var(--r);font-size:13px;background:var(--surface);font-family:var(--sans)">';
+  h+='<option value="">'+(SS.length?'Elige el servicio…':'Catálogo no disponible: actualiza la pantalla')+'</option>';
+  for(var i=0;i<SS.length;i++) h+='<option value="'+escAttr(SS[i].nombre)+'">'+escHtml(SS[i].nombre)+' · $'+fmt(SS[i].precio)+'</option>';
+  return h+'</select>';
+}
+function salaElegirServicio(ctx,q){
+  var sel=document.getElementById('svc-'+ctx+'-'+q), prc=document.getElementById('prc-'+ctx+'-'+q);
+  if(!sel||!prc) return;
+  var precio='';
+  for(var i=0;i<SS.length;i++){ if(SS[i].nombre===sel.value){ precio=SS[i].precio; break; } }
+  prc.value=precio;
+  prc.dispatchEvent(new Event('input',{bubbles:true}));   // same path as a typed price: draft saved, total repainted
+}
 // ONE block for a client in service — client row (✏ Editar, WhatsApp, ✕), service and attached products, price (from the
 // catalog), payment method (from the server list), tip and 💰 Cobrar servicio — used by Sala de Espera AND by Sillas, so both screens
 // close a service the same way (salaCerrarServicio → POST /queue/control/registrar, where the server computes the commission).
@@ -7470,7 +8266,7 @@ function salaServicioActivoHtml(sv,barberNombre,bid,ctx,desde,soloCierre){
   } else {
   h+='<div style="margin-bottom:8px">';
   h+='<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px">';
-  h+='<div style="font-weight:500">'+escHtml(sv.client_name)+'</div>';
+  h+='<div style="font-weight:500">'+escHtml(sv.client_name)+colaInsignias(sv)+'</div>';
   h+='<div style="display:flex;gap:4px;align-items:center">';
   h+='<button onclick="salaAbrirEditor('+q+')" style="padding:2px 8px;font-size:11px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;font-family:var(--sans)">✏ Editar</button>';
   h+=salaWaHref(sv.phone, sv.client_name, barberNombre, true);
@@ -7484,6 +8280,7 @@ function salaServicioActivoHtml(sv,barberNombre,bid,ctx,desde,soloCierre){
   h+='</div>';
   }
   h+='<div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap">';
+  if(esSinServicio(sv.service)) h+=salaSelectorServicioHtml(ctx,q);
   h+='<input id="prc-'+ctx+'-'+q+'" type="number" min="0" step="1000" ';
   h+='value="'+(_salaEditorData[sv.queue_id]&&_salaEditorData[sv.queue_id].precio?_salaEditorData[sv.queue_id].precio:(SALA_PRECIOS[sv.service]||''))+'" ';
   h+=(soloCierre?'oninput="sillasFocoMonto('+q+')" ':'oninput="salaActualizarTotalCard(\''+ctx+'\','+q+')" ')+'style="width:84px;padding:6px 8px;border:1.5px solid var(--border2);border-radius:var(--r);font-size:12px;font-family:var(--mono);background:var(--surface)" title="Precio"/>';
@@ -7515,7 +8312,9 @@ function salaCerrarDesdeForm(ctx,queue_id,bid){
   var g=function(p){ return document.getElementById(p+'-'+ctx+'-'+queue_id); };
   if(!g('pago')||!g('prop')||!g('prc')){ toast('No se pudo leer el formulario de cierre: actualiza la pantalla'); return; }
   // Sillas: the "✓ Confirmar cobro · $X" button of the focus sheet IS the confirmation, so the native summary dialog is skipped there (Sala keeps it)
-  salaCerrarServicio(queue_id,bid,g('pago').value,parseInt(g('prop').value)||0,parseInt(g('prc').value)||0,ctx==='sillas');
+  var servicio=g('svc')?g('svc').value:'';
+  if(g('svc')&&!servicio){ toast('Elige el servicio antes de cobrar.'); g('svc').focus(); return; }
+  salaCerrarServicio(queue_id,bid,g('pago').value,parseInt(g('prop').value)||0,parseInt(g('prc').value)||0,ctx==='sillas',servicio);
 }
 // A change to the queue (close, edit, delete) must show on both screens.
 function _refrescarSalaYSillas(){
@@ -7524,16 +8323,18 @@ function _refrescarSalaYSillas(){
   if(ps&&ps.classList.contains('on')) renderSillas();
 }
 
-function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo){
+function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo,servicio){
   if(!API_URL) return;
   // Resolve barber and editor data before showing the confirm
   var barber=null;
   for(var bi=0;bi<BB.length;bi++){if(BB[bi].id===bid){barber=BB[bi];break;}}
   if(!barber) barber={nombre:bid};
   var ed=_salaEditorData[queue_id]||{};
-  var precioPreview=precio>0?precio:(SALA_PRECIOS[ed.service]||0);
+  var servicioNom=servicio||ed.service;
+  if(esSinServicio(servicioNom)){toast('Elige el servicio antes de cobrar.');return;}
+  var precioPreview=precio>0?precio:(SALA_PRECIOS[servicioNom]||0);
   // No price known and none typed: never a made-up amount (was $12.000) — the server also refuses it.
-  if(!(precioPreview>0)){toast('No hay precio para "'+(ed.service||'el servicio')+'": escríbelo antes de cerrar.');return;}
+  if(!(precioPreview>0)){toast('No hay precio para "'+(servicioNom||'el servicio')+'": escríbelo antes de cerrar.');return;}
   var tPrev=tasaComision(pago), tProd=tasaComisionProducto();
   if(!comisionesListas())return;
   if(tPrev==null){toast('El método de pago "'+pago+'" no está disponible.');return;}
@@ -7542,28 +8343,14 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
   // Productos adjuntados vía el editor (staging local) — comisión de producto
   // del servidor, sin importar `pago` (el servidor calcula la definitiva).
   var productosAdjuntos=ed.productosAdjuntos||[];
-  var productosLineas='',productosTotalBB=0,productosTotal=0;
+  var productosTotalBB=0,productosTotal=0;
   for(var _pi=0;_pi<productosAdjuntos.length;_pi++){
     var _p=productosAdjuntos[_pi];
     var _pTotal=_p.precio*_p.cantidad;
     var _pBB=Math.round(_pTotal*(tProd||0));
     productosTotal+=_pTotal;productosTotalBB+=_pBB;
-    productosLineas+='+ '+(_p.cantidad>1?_p.cantidad+'x ':'')+_p.nombre+': $'+fmt(_pTotal)+' (bb $'+fmt(_pBB)+')\n';
   }
-  var confirmMsg='─── RESUMEN DEL SERVICIO ───\n\n'
-    +'TOTAL A COBRAR: $'+fmt(precioPreview+productosTotal)+' (servicio + productos, sin propina)\n\n'
-    +'Cliente:   '+(ed.client_name||'—')+'\n'
-    +'Barbero:   '+barber.nombre+'\n'
-    +'Servicio:  '+(ed.service||'—')+'\n'
-    +'Pago:      '+etiquetaPago(pago)+'\n'
-    +'Precio:    $'+fmt(precioPreview)+'\n'
-    +(propina>0?'Propina:   $'+fmt(propina)+'\n':'')
-    +(productosAdjuntos.length>0?'\nProductos adjuntos ('+_pctTexto(COMISION_PRODUCTO_PCT)+' comisión c/u):\n'+productosLineas:'')
-    +'\n'
-    +'→ Barbero recibe: $'+fmt(bbPreview)+(propina>0?' + propina $'+fmt(propina):'')+(productosAdjuntos.length>0?' + productos $'+fmt(productosTotalBB):'')+' = $'+fmt(bbPreview+propina+productosTotalBB)+'\n'
-    +'Negocio retiene: $'+fmt(negPreview+(productosTotal-productosTotalBB))+'\n\n'
-    +'¿Cerrar servicio y generar ticket?';
-  if(!sinConfirmarNativo && !window.confirm(confirmMsg)) return;
+  // The summary is shown AFTER the reward window (see fidResumenCierre): what staff confirm is what is charged.
   // Confirmed — close the service in the API. productos_adjuntos is no
   // longer sent here — the backend reads it straight from the persisted
   // queue row (docs/attach-product-to-ticket-design_2026-08-03.md §d),
@@ -7571,6 +8358,8 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
   // works correctly.
   var body={queue_id:queue_id,bid:bid,pago:pago,propina:propina||0};
   if(precio>0) body.precio=precio;
+  if(servicio) body.service=servicio;   // only a row without service takes one from here (the server enforces it)
+  var enviarCierre=function(body){
   fetch(API_URL+'/queue/control/registrar',{
     method:'POST',headers:getJsonAuthHeaders(),
     body:JSON.stringify(body)
@@ -7583,6 +8372,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
         if(j.propina>0) msg+=' + prop $'+fmt(j.propina);
         if(j.productos_adjuntos&&j.productos_adjuntos.length>0) msg+=' + '+j.productos_adjuntos.length+' producto'+(j.productos_adjuntos.length!==1?'s':'');
         toast(msg);
+        var fidLinea=fidTextoCheckout(j.loyalty); if(fidLinea) toast(fidLinea);
         // Reflect the attached-product registros locally right away (same
         // rationale as the service registro below) — same source of truth
         // (registros), just N extra rows instead of one, each with its own
@@ -7615,8 +8405,8 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
         mismos.forEach(function(x){acumBB+=x.bb+(x.propina||0);acumFact+=x.precio;});
         var r2={
           id:j.registro_id,bid:bid,bnom:barber.nombre,
-          snom:ed.service||'Servicio',
-          precio:j.precio,pago:pago,com:tPrev,
+          snom:j.snom||servicioNom||ed.service||'Servicio',   // the service CHARGED (the server's answer), never the row's value from before the charge ("Por definir" for a scan row)
+          precio:j.precio,descuento:j.descuento_fidelidad||0,pago:pago,com:tPrev,
           bb:j.bb,neg:j.neg,propina:j.propina||0,
           fecha:String(now.getDate()).padStart(2,'0')+'/'+String(now.getMonth()+1).padStart(2,'0')+'/'+now.getFullYear(),
           hora:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),
@@ -7626,11 +8416,23 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo)
         };
         printTicket62(r2);
         setTimeout(function(){cargarRegistrosDia();_refrescarSalaYSillas();},500);
+      } else if(j.error==='loyalty_mismatch'){
+        fidElegirMismatch(j, function(choice){ if(!choice){ toast('Cierre cancelado: no se cobró.'); return; } body.loyalty_mismatch_choice=choice; enviarCierre(body); });
       } else if(j.error==='already_closed'){
         toast('ℹ Ya cerrado por el barbero — sin duplicado');
         _refrescarSalaYSillas();
-      } else toast('Error: '+(j.error||''));
+      } else toast('Error: '+(j.detalle||j.error||''));
     }).catch(function(e){toast('Error: '+e.message);});
+  };
+  fidConLoyalty(ed, body, function(bodyFinal, premio){
+    if(sinConfirmarNativo) return enviarCierre(bodyFinal);   // Sillas: its own confirm button is the confirmation
+    var desc=(bodyFinal.loyalty_redeem_id&&premio)?premio.descuento:0;
+    fidResumenCierre({cliente:ed.client_name,barbero:barber.nombre,servicio:servicioNom,pago:etiquetaPago(pago),precio:precioPreview,
+      descuento:desc,premioDe:premio&&premio.miembro,propina:propina,
+      productos:productosAdjuntos.map(function(p){return{nombre:(p.cantidad>1?p.cantidad+'x ':'')+p.nombre,total:p.precio*p.cantidad};}),productosTotal:productosTotal,
+      bbTotal:bbPreview+productosTotalBB,negTotal:negPreview-desc+(productosTotal-productosTotalBB)},
+      function(ok){ if(!ok){ fidCierreCancelado(); return; } enviarCierre(bodyFinal); });
+  }, productosTotal);
 }
 
 function salaEliminarEntrada(queue_id){
@@ -8008,7 +8810,7 @@ function renderSala(){
           b.enEspera.forEach(function(e,i){
             _salaEditorData[e.queue_id]={client_name:e.client_name,phone:e.phone||'',service:e.service,precio:SALA_PRECIOS[e.service]||0,cliente_id:e.cliente_id||null,productosAdjuntos:e.productos_adjuntos||[]};
             h+='<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border)">';
-            h+='<div style="font-size:13px"><span style="color:var(--text3);font-family:var(--mono);font-size:11px">'+(i+1)+'. </span>'+escHtml(e.client_name)+'</div>';
+            h+='<div style="font-size:13px"><span style="color:var(--text3);font-family:var(--mono);font-size:11px">'+(i+1)+'. </span>'+escHtml(e.client_name)+colaInsignias(e)+'</div>';
             h+='<div style="display:flex;align-items:center;gap:4px">';
             var _esperaLabel=e.service+((e.productos_adjuntos&&e.productos_adjuntos.length)
               ?' + '+e.productos_adjuntos.map(function(p){return (p.cantidad>1?p.cantidad+'x ':'')+p.nombre;}).join(' + ')
@@ -8019,6 +8821,7 @@ function renderSala(){
             h+=llamarBtnHtml(e.queue_id);
             h+='<button onclick="salaAbrirEditor('+Number(e.queue_id)+')" style="padding:2px 7px;font-size:10px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);cursor:pointer">✏</button>';
             h+=salaWaHref(e.phone, e.client_name, b.nombre, false);
+            h+=colaBtnNoSePresento(e);
             h+='<button onclick="salaEliminarEntrada('+Number(e.queue_id)+')" style="padding:2px 6px;font-size:10px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);cursor:pointer;color:var(--err)">✕</button>';
             h+='</div>';
             h+='</div>';
@@ -8046,7 +8849,8 @@ function renderSala(){
           var espera=Math.round((Date.now()-new Date(e.checkin_at).getTime())/60000);
           h+='<div style="display:flex;align-items:center;justify-content:space-between;padding:'+(i>0?'10':'6')+'px 0 6px;'+(i>0?'border-top:1px solid var(--border)':'')+'">';
           h+='<div>';
-          h+='<div style="font-weight:600;font-size:13px">'+escHtml(e.client_name)+'</div>';
+          _salaEditorData[e.queue_id]={client_name:e.client_name,phone:e.phone||'',service:e.service,precio:SALA_PRECIOS[e.service]||0,cliente_id:e.cliente_id||null,productosAdjuntos:e.productos_adjuntos||[]};
+          h+='<div style="font-weight:600;font-size:13px">'+escHtml(e.client_name)+colaInsignias(e)+'</div>';
           h+='<div style="font-size:11px;color:var(--text2)">'+escHtml(e.service)+' · hace '+espera+' min</div>';
           h+='</div>';
           h+='<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">';
@@ -8055,6 +8859,7 @@ function renderSala(){
             h+='<button onclick="salaAsignarDePool('+Number(e.queue_id)+',\''+escJsAttr(b.id)+'\')" ';
             h+='style="padding:4px 9px;font-size:11px;font-weight:700;background:'+clr.accent+';color:#fff;border:none;border-radius:var(--r);cursor:pointer;white-space:nowrap">▶ '+escHtml(b.nombre.split(' ')[0])+'</button>';
           });
+          h+=colaBtnNoSePresento(e);
           h+='</div></div>';
         });
         h+='</div></div>';
@@ -8319,12 +9124,12 @@ function sillasEsperaHtml(lista,ahora,alerta){
   if(!lista||!lista.length) return '';
   var n=lista.length, viejo=sillasMasViejoMin(lista,ahora), desde=0;
   lista.forEach(function(e){ var t=sillasCheckinMs(e); if(t&&(!desde||t<desde)) desde=t; });
-  var nombres=lista.map(function(e){ return e.client_name||'Cliente'; });
+  var nombres=lista.map(function(e){ return (e.client_name||'Cliente')+(e.origin==='qr_scan'?' (QR)':''); });
   var vistos=nombres.slice(0,2).map(escHtml).join(', ')+(n>2?' +'+(n-2)+' más':'');
   var hace=(viejo!=null)?' · hace <span class="esp-min">'+viejo+'</span> min':'';
   var largo=(n===1)?'👤 1 en espera · '+escHtml(nombres[0])+hace:'👤 '+n+' en espera · '+vistos;
   var corto='👤 '+n+hace;
-  var tip=lista.map(function(e){ var m=sillasMasViejoMin([e],ahora); return (e.client_name||'Cliente')+(e.service?' — '+e.service:'')+(m!=null?' — hace '+m+' min':''); }).join('\n');
+  var tip=lista.map(function(e){ var m=sillasMasViejoMin([e],ahora); return (e.client_name||'Cliente')+(e.service?' — '+e.service:'')+(e.preferred_barber?' — prefiere '+e.preferred_barber:'')+(m!=null?' — hace '+m+' min':''); }).join('\n');
   return '<div class="sc-espera'+(viejo!=null&&viejo>alerta?' urgente':'')+'" data-desde="'+desde+'" data-alerta="'+alerta+'" title="'+escHtml(tip)+'">'
     +'<span class="esp-largo">'+largo+'</span><span class="esp-corto">'+corto+'</span>'+llamarBtnSillas(lista[0].queue_id)+'</div>';
 }
@@ -9136,6 +9941,7 @@ function panelLogin(){
     btn.disabled=false;btn.textContent='Entrar';
     if(!j.ok){errEl.textContent=mensajeErrorLogin(j);return;}
     _panelRole=j.role; _panelNombre=j.nombre;
+    fidAplicarRol();
     panelApplySession();
   })
   .catch(function(){btn.disabled=false;btn.textContent='Entrar';errEl.textContent='Error de conexión';});
@@ -10244,6 +11050,7 @@ function renderClientesPanel(){
       }
       renderClientesSummary(j.summary);
       _clientesCurrentList=j.clientes||[];
+      fidClientesResumen(_clientesCurrentList);
       renderClientesSorted();
     })
     .catch(function(){
@@ -10563,7 +11370,7 @@ setInterval(checkProximidadCitas, 25000);
     try{var _p=JSON.parse(atob(_jwt.split('.')[1]));_panelRole=_p.role||null;_panelNombre=_p.nombre||null;}
     catch(e){sessionStorage.removeItem('panelJwt');_jwt=null;}
   }
-  if(_jwt){ panelApplySession(); }
+  if(_jwt){ fidAplicarRol(); panelApplySession(); }
   else { document.getElementById('panelLoginOverlay').style.display='flex'; }
 })();
 </script>
