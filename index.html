@@ -1235,6 +1235,8 @@
           <div class="fid-h">Fidelidad · configuración <span class="fid-muted">(solo administración)</span></div>
           <label class="fid-check"><input type="checkbox" id="fidCfgLoy"> Fidelidad activa (sellos en cada venta)</label>
           <label class="fid-check"><input type="checkbox" id="fidCfgRem"> Recordatorios por WhatsApp</label>
+          <label class="fid-check"><input type="checkbox" id="fidCfgBonus"> Sellos de bonificación (misiones)</label>
+          <label class="fid-check"><input type="checkbox" id="fidCfgBonusTxt"> Mostrar el texto de misiones en la tarjeta del cliente</label>
           <div class="fid-grid2">
             <label>Sellos para premio <input class="fid-in" id="fidCfgSellos" type="number" min="2" max="12" step="1"></label>
             <label>Descuento del premio (%) <input class="fid-in" id="fidCfgDesc" type="number" min="1" max="100" step="1"></label>
@@ -2729,6 +2731,7 @@ function fidAplicarRol(){
   var puede=(_panelRole==='admin'||_panelRole==='encargado');
   var tab=document.getElementById('tabFid'); if(tab) tab.style.display=puede?'':'none';
   var card=document.getElementById('fidConfigCard'); if(card) card.style.display=(_panelRole==='admin')?'':'none';
+  _fidBonusActivo=false;
   if(!puede) return;
   fidCargarVencer();
   fidCargarPresentes();
@@ -2850,12 +2853,98 @@ function fidBuscarInput(val){
             out.innerHTML=j.clientes.map(function(c){
               var st=(e.estado&&e.estado[c.cliente_id])||{inscrito:false};
               var tarjeta=st.inscrito?('Sellos '+st.sellos_ciclo+'/'+st.sellos_requeridos):'No inscrito en fidelidad';
-              return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(c.nombre||'')+'</b><div class="fid-muted">Tel. ••••'+escHtml(c.ultimos4)+'</div></div><div class="fid-row-act"><span class="fid-muted">'+tarjeta+'</span></div></div>';
+              return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(c.nombre||'')+'</b><div class="fid-muted">Tel. ••••'+escHtml(c.ultimos4)+'</div></div><div class="fid-row-act"><span class="fid-muted">'+tarjeta+'</span></div></div>'
+                +'<div class="fid-bonus"></div>';
             }).join('');
+            // La historia de sellos de bonificación se ve siempre (admin y encargado); dar y anular, solo con _fidBonusActivo.
+            var cajas=out.querySelectorAll('.fid-bonus');
+            j.clientes.forEach(function(c,i){ if(c.member_id) fidBonusBloque(cajas[i], c); });
           });
       })
       .catch(function(){ out.innerHTML='<div class="fid-muted">Error de red.</div>'; });
   },250);
+}
+
+// ── Sello de bonificación (dar/anular: solo admin con la función encendida; el servidor lo exige y vuelve a pedir la contraseña) ──
+// El detalle y el motivo de anulación son texto libre: SIEMPRE se escriben con textContent, nunca como HTML ni como enlace.
+var _fidBonusActivo=false;
+var FID_BONUS_MOTIVOS={redes_sociales:'Redes sociales',referido:'Referido',otro:'Otro'};
+function fidBonusSegunConfig(c){
+  _fidBonusActivo=_panelRole==='admin'&&!!c&&c.loyalty_enabled===true&&c.bonus_stamps_enabled===true;
+}
+function fidNodo(tag, clase, texto){
+  var n=document.createElement(tag); if(clase) n.className=clase; if(texto!=null) n.textContent=texto; return n;
+}
+function fidBonusRefrescar(){ var i=document.getElementById('fidBuscar'); if(i) fidBuscarInput(i.value); }
+function fidBonusBloque(caja, cliente){
+  var quien=(cliente.nombre||'')+' · ••••'+cliente.ultimos4;
+  var puedeCambiar=_fidBonusActivo;
+  if(puedeCambiar){
+    var dar=fidNodo('button','fid-btn ghost','Dar sello de bonificación'); dar.type='button';
+    dar.addEventListener('click',function(){ fidBonusDialogo('dar', cliente.member_id, quien); });
+    caja.appendChild(dar);
+  }
+  var lista=fidNodo('div');
+  caja.appendChild(lista);
+  // La búsqueda dice quién tiene sellos de bonificación: solo para ellos se pide la historia (cada petición cuenta en el límite del local).
+  if(!cliente.tiene_bonos) return;
+  fetch(fidApi()+'miembros/'+encodeURIComponent(cliente.member_id)+'/bonus',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ lista.appendChild(fidNodo('div','fid-muted',j.detalle||'No se pudieron cargar los sellos de bonificación.')); return; }
+      j.bonos.forEach(function(b){
+        var f=fidNodo('div'); f.setAttribute('data-bonus',b.id); f.style.cssText='margin:8px 0 0;font-size:13px;overflow-wrap:anywhere';
+        f.appendChild(fidNodo('b',null,'Sello de bonificación'+(b.anulado?' · ANULADO':'')));
+        f.appendChild(fidNodo('div','fid-muted',fidFecha(b.fecha)+' · '+(FID_BONUS_MOTIVOS[b.motivo]||b.motivo)+' · aprobó '+b.aprobado_por));
+        f.appendChild(fidNodo('div',null,b.detalle));
+        if(b.anulado){
+          f.appendChild(fidNodo('div','fid-muted','Anulado el '+fidFecha(b.anulado.fecha)+' por '+b.anulado.por+': '+b.anulado.motivo));
+        } else if(puedeCambiar){
+          var x=fidNodo('button','fid-btn ghost','Anular sello de bonificación'); x.type='button';
+          x.addEventListener('click',function(){ fidBonusDialogo('anular', b.id, quien); });
+          f.appendChild(x);
+        }
+        lista.appendChild(f);
+      });
+    })
+    .catch(function(){ lista.appendChild(fidNodo('div','fid-muted','Error de red.')); });
+}
+// modo 'dar': id = tarjeta del cliente. modo 'anular': id = el sello de bonificación.
+function fidBonusDialogo(modo, id, quien){
+  var dar=modo==='dar';
+  var contenido='<div class="fid-muted" id="fidBonusQuien" style="margin-bottom:10px"></div>'
+    +(dar
+      ?'<label style="display:block;margin-bottom:8px">Motivo <select class="fid-in" id="fidBonusMotivo">'
+        +Object.keys(FID_BONUS_MOTIVOS).map(function(k){ return '<option value="'+k+'">'+FID_BONUS_MOTIVOS[k]+'</option>'; }).join('')
+        +'</select></label>'
+        +'<label style="display:block;margin-bottom:8px">Detalle (obligatorio) <textarea class="fid-in" id="fidBonusTexto" maxlength="300" rows="3"></textarea></label>'
+      :'<label style="display:block;margin-bottom:8px">Por qué se anula (mínimo 5 caracteres) <textarea class="fid-in" id="fidBonusTexto" maxlength="300" rows="3"></textarea></label>')
+    +'<label style="display:block">Tu contraseña del panel <input class="fid-in" id="fidBonusClave" type="password" autocomplete="current-password"></label>'
+    +'<div id="fidBonusMsg" role="alert" style="margin-top:8px;font-size:14px;color:#a12622"></div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidBonusOk" type="button">'+(dar?'Dar sello':'Anular sello')+'</button><button class="fid-btn ghost" id="fidBonusNo" type="button">Cancelar</button></div>';
+  var m=fidModalAbrir(dar?'Dar sello de bonificación':'Anular sello de bonificación', contenido);
+  var el=function(s){ return m.el.querySelector(s); };
+  el('#fidBonusQuien').textContent=quien;
+  el('#fidBonusNo').addEventListener('click',function(){ m.cerrar(null); });
+  el('#fidBonusOk').addEventListener('click',function(){
+    var clave=el('#fidBonusClave'), msg=el('#fidBonusMsg'), ok=el('#fidBonusOk');
+    var texto=el('#fidBonusTexto').value.trim();
+    if(texto.length<(dar?1:5)){ msg.textContent=dar?'Escribe el detalle.':'Escribe por qué se anula (mínimo 5 caracteres).'; return; }
+    if(!clave.value){ msg.textContent='Escribe tu contraseña del panel.'; return; }
+    var body=dar?{motivo:el('#fidBonusMotivo').value,detalle:texto,password:clave.value}:{motivo:texto,password:clave.value};
+    var ruta=dar?'miembros/'+encodeURIComponent(id)+'/bonus':'bonus/'+encodeURIComponent(id)+'/anular';
+    clave.value=''; msg.textContent=''; ok.disabled=true;
+    fetch(fidApi()+ruta,{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        ok.disabled=false;
+        if(!j.ok){ msg.textContent=j.detalle||j.message||'No se pudo guardar.'; return; }
+        m.cerrar(true);
+        toast(dar?(j.premio_emitido?'Sello dado: completó su tarjeta.':'Sello de bonificación dado.'):'Sello de bonificación anulado.');
+        fidBonusRefrescar();
+      })
+      .catch(function(){ ok.disabled=false; msg.textContent='Error de red: revisa en la ficha del cliente si quedó guardado antes de repetir.'; });
+  });
 }
 
 // ── QR para pantalla completa (se renueva segun la rotacion que informa el servidor) ───
@@ -2913,6 +3002,9 @@ function fidCargarConfig(){
       _fidConfigPrevia=c;
       document.getElementById('fidCfgLoy').checked=!!c.loyalty_enabled;
       document.getElementById('fidCfgRem').checked=!!c.reminders_enabled;
+      document.getElementById('fidCfgBonus').checked=c.bonus_stamps_enabled===true;
+      document.getElementById('fidCfgBonusTxt').checked=c.bonus_stamps_texto_visible===true;
+      fidBonusSegunConfig(c);
       document.getElementById('fidCfgSellos').value=c.stamps_required;
       document.getElementById('fidCfgDesc').value=c.discount_pct;
       document.getElementById('fidCfgUrl').value=c.club_url||'';
@@ -2928,6 +3020,10 @@ function fidCfgCambios(){
   var url=String(document.getElementById('fidCfgUrl').value||'').trim();
   if(loy!==!!c.loyalty_enabled) out.loyalty_enabled=loy;
   if(rem!==!!c.reminders_enabled) out.reminders_enabled=rem;
+  var bon=document.getElementById('fidCfgBonus').checked;
+  var bonTxt=document.getElementById('fidCfgBonusTxt').checked;
+  if(bon!==(c.bonus_stamps_enabled===true)) out.bonus_stamps_enabled=bon;
+  if(bonTxt!==(c.bonus_stamps_texto_visible===true)) out.bonus_stamps_texto_visible=bonTxt;
   if(sel!==Number(c.stamps_required)) out.stamps_required=sel;
   if(des!==Number(c.discount_pct)) out.discount_pct=des;
   if(url!==String(c.club_url||'')) out.club_url=url;
@@ -2941,6 +3037,7 @@ function fidGuardarConfig(confirmar){
     .then(function(j){
       if(j.ok){
         _fidConfigPrevia=j.config;
+        fidBonusSegunConfig(j.config);
         _fidUltimoAnterior=j.anterior;
         document.getElementById('fidCfgUndoBtn').style.display='';
         fidCfgMsg('Guardado. Antes: '+JSON.stringify(j.anterior));
@@ -2949,6 +3046,13 @@ function fidGuardarConfig(confirmar){
       var grande=(j.errores||[]).filter(function(e){ return e.error==='cambio_grande_requiere_confirmacion'; })[0];
       if(grande){
         if(confirm('El descuento pasaría de '+grande.anterior+'% a '+grande.nuevo+'%. ¿Confirmas el cambio?')) fidGuardarConfig(true);
+        return;
+      }
+      if((j.errores||[]).some(function(e){ return e.campo==='bonus_stamps_enabled'&&e.error==='encender_requiere_confirmacion'; })){
+        var m=fidModalAbrir('Encender sellos de bonificación','<div style="font-size:14px">Los administradores podrán regalar sellos que cuentan para completar la tarjeta. ¿Confirmas?</div>'
+          +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidBonusEncender" type="button">Encender</button><button class="fid-btn ghost" id="fidBonusNoEncender" type="button">Cancelar</button></div>');
+        m.el.querySelector('#fidBonusEncender').addEventListener('click',function(){ m.cerrar(true); fidGuardarConfig(true); });
+        m.el.querySelector('#fidBonusNoEncender').addEventListener('click',function(){ m.cerrar(null); });
         return;
       }
       fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||(j.error||'No se guardó.'));
@@ -2961,7 +3065,7 @@ function fidDeshacerConfig(){
   fetch(fidApi()+'config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({cambios:_fidUltimoAnterior,confirmar:true})})
     .then(function(r){ return r.json(); })
     .then(function(j){
-      if(j.ok){ _fidConfigPrevia=j.config; _fidUltimoAnterior=null; document.getElementById('fidCfgUndoBtn').style.display='none'; fidCargarConfig(); fidCfgMsg('Deshecho.'); }
+      if(j.ok){ _fidConfigPrevia=j.config; fidBonusSegunConfig(j.config); _fidUltimoAnterior=null; document.getElementById('fidCfgUndoBtn').style.display='none'; fidCargarConfig(); fidCfgMsg('Deshecho.'); }
       else fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||'No se deshizo.');
     })
     .catch(function(){ fidCfgMsg('Error de red: no se deshizo.'); });
