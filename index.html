@@ -1242,6 +1242,7 @@
             <label>Descuento del premio (%) <input class="fid-in" id="fidCfgDesc" type="number" min="1" max="100" step="1"></label>
           </div>
           <label>Dirección del club (https) <input class="fid-in" id="fidCfgUrl" type="url" placeholder="https://…"></label>
+          <label>WhatsApp para agendar (solo números, con código de país, ej. 56967779741) <input class="fid-in" id="fidCfgAgenda" name="fid_agenda_whatsapp" type="text" inputmode="numeric" autocomplete="off"></label>
           <div class="fid-act">
             <button class="fid-btn" onclick="fidGuardarConfig(false)">Guardar</button>
             <button class="fid-btn ghost" id="fidCfgUndoBtn" onclick="fidDeshacerConfig()" style="display:none">Deshacer último cambio</button>
@@ -3013,9 +3014,11 @@ function fidCargarConfig(){
       document.getElementById('fidCfgSellos').value=c.stamps_required;
       document.getElementById('fidCfgDesc').value=c.discount_pct;
       document.getElementById('fidCfgUrl').value=c.club_url||'';
+      document.getElementById('fidCfgAgenda').value=c.agenda_whatsapp||'';
     })
     .catch(function(){ fidCfgMsg('Error de red al cargar la configuración.'); });
 }
+function fidCfgError(e){ return e.mensaje||(e.campo+': '+e.error); }
 function fidCfgCambios(){
   var c=_fidConfigPrevia||{}, out={};
   var loy=document.getElementById('fidCfgLoy').checked;
@@ -3032,6 +3035,9 @@ function fidCfgCambios(){
   if(sel!==Number(c.stamps_required)) out.stamps_required=sel;
   if(des!==Number(c.discount_pct)) out.discount_pct=des;
   if(url!==String(c.club_url||'')) out.club_url=url;
+  // Vacío quita el botón "Agendar hora". El formato lo valida el servidor (una sola regla).
+  var agenda=String(document.getElementById('fidCfgAgenda').value||'').trim();
+  if(agenda!==String(c.agenda_whatsapp||'')) out.agenda_whatsapp=agenda;
   return out;
 }
 function fidGuardarConfig(confirmar){
@@ -3060,7 +3066,7 @@ function fidGuardarConfig(confirmar){
         m.el.querySelector('#fidBonusNoEncender').addEventListener('click',function(){ m.cerrar(null); });
         return;
       }
-      fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||(j.error||'No se guardó.'));
+      fidCfgMsg((j.errores||[]).map(fidCfgError).join(' · ')||(j.mensaje||j.error||'No se guardó.'));
     })
     .catch(function(){ fidCfgMsg('Error de red: no se guardó.'); });
 }
@@ -3071,7 +3077,7 @@ function fidDeshacerConfig(){
     .then(function(r){ return r.json(); })
     .then(function(j){
       if(j.ok){ _fidConfigPrevia=j.config; fidBonusSegunConfig(j.config); _fidUltimoAnterior=null; document.getElementById('fidCfgUndoBtn').style.display='none'; fidCargarConfig(); fidCfgMsg('Deshecho.'); }
-      else fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||'No se deshizo.');
+      else fidCfgMsg((j.errores||[]).map(fidCfgError).join(' · ')||(j.mensaje||'No se deshizo.'));
     })
     .catch(function(){ fidCfgMsg('Error de red: no se deshizo.'); });
 }
