@@ -3135,6 +3135,17 @@ function fidElegirSello(ed, body, cb, productosTotal){
     })
     .catch(function(){ cb(body); });
 }
+// What staff read for each refusal of the manual arrival (never the raw code). c: the server's answer.
+function fidTextoPresenciaManual(c){
+  if(c&&c.mensaje) return c.mensaje;
+  switch(c&&c.error){
+    case 'ya_sello_hoy': case 'ya_usada_hoy': return 'Este cliente ya recibió su sello hoy (máximo uno por día)';
+    case 'no_inscrito': return 'Ese teléfono no tiene tarjeta de sellos.';
+    case 'telefono_invalido': return 'Revisa el número.';
+    case 'desactivado': return 'El club de sellos está desactivado.';
+    default: return 'No se pudo registrar la presencia. Intenta de nuevo.';
+  }
+}
 function fidModalPresencia(ed, presentes, cb){
   var filas=presentes.map(function(p,i){
     // Pre-selected only when the queue customer and the presence are the same customer (identity). Never by first name.
@@ -3146,6 +3157,7 @@ function fidModalPresencia(ed, presentes, cb){
     +sinNada+filas
     +fidOpcion('fidP','sin','Sin sello para esta venta',false)
     +fidOpcion('fidP','manual','Cliente sin escanear: entrar su teléfono',false)
+    +'<div id="fidAviso" role="status" style="display:none;margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#664d03;border:1px solid #e0b84a;font-size:14px"></div>'
     +'<div id="fidManualBox" style="display:none;margin:6px 0 4px 26px">'
       +'<input id="fidModalTel" class="fid-in" type="tel" inputmode="tel" placeholder="Teléfono" style="margin-bottom:6px">'
       +'<div class="fid-act" style="margin-top:0"><button class="fid-btn ghost" id="fidManualVer" type="button">Verificar</button></div>'
@@ -3155,6 +3167,15 @@ function fidModalPresencia(ed, presentes, cb){
   var m=fidModalAbrir('Sello de fidelidad', contenido, function(v){ cb(v); });
   var manualId=null;
   var box=m.el.querySelector('#fidManualBox');
+  var aviso=m.el.querySelector('#fidAviso');
+  // A refusal: the reason stays on screen and the dialog moves to "Sin sello para esta venta", so staff can press Continuar.
+  var rechazar=function(c){
+    manualId=null;
+    aviso.textContent=fidTextoPresenciaManual(c)+' La venta seguirá sin sello.'; aviso.style.display='block';
+    var sin=m.el.querySelector('input[name="fidP"][value="sin"]'); if(sin) sin.checked=true;
+    box.style.display='none';
+  };
+  m.el.querySelectorAll('input[name="fidP"]').forEach(function(r){ r.addEventListener('change',function(){ if(r.checked&&r.value!=='sin') aviso.style.display='none'; }); });
   m.el.querySelectorAll('input[name="fidP"]').forEach(function(r){ r.addEventListener('change',function(){ box.style.display=(r.value==='manual'&&r.checked)?'block':'none'; }); });
   m.el.querySelector('#fidManualVer').addEventListener('click',function(){
     var tel=m.el.querySelector('#fidModalTel').value;
@@ -3162,17 +3183,18 @@ function fidModalPresencia(ed, presentes, cb){
       .then(function(r){ return r.json(); })
       .then(function(j){
         var prev=m.el.querySelector('#fidManualPrev');
-        if(!j.ok){ prev.textContent=j.error==='no_inscrito'?'Ese teléfono no tiene tarjeta de sellos.':'No se pudo verificar el teléfono.'; manualId=null; return; }
+        if(!j.ok){ prev.textContent=fidTextoPresenciaManual(j); manualId=null; return; }
+        if(j.ya_sello_hoy){ prev.textContent=''; rechazar(j); return; }   // the day is closed for this customer: say why now, not after Confirmar
         prev.innerHTML='Cliente: <b>'+fidEsc2(j.nombre)+'</b> · ••••'+fidEsc2(j.ultimos4)+' <button class="fid-btn" id="fidManualOkBtn" type="button" style="margin-left:6px">Confirmar presencia</button>';
         prev.querySelector('#fidManualOkBtn').addEventListener('click',function(){
           fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel,confirmar:true})})
             .then(function(r){ return r.json(); })
             .then(function(c){
-              if(!c.ok){ toast('No se registró la presencia: '+(c.error||'')); return; }
+              if(!c.ok){ prev.textContent=''; rechazar(c); return; }
               manualId=c.presencia_id; prev.innerHTML='Presencia registrada (auditada): <b>'+fidEsc2(c.nombre)+'</b>';
-            });
+            }).catch(function(){ prev.textContent=''; rechazar(null); });
         });
-      });
+      }).catch(function(){ var p=m.el.querySelector('#fidManualPrev'); if(p) p.textContent=fidTextoPresenciaManual(null); });
   });
   m.el.querySelector('#fidModalNo').addEventListener('click',function(){ m.cerrar(null); });
   m.el.querySelector('#fidModalPremioTel').addEventListener('click',function(){ m.cerrar({porTelefono:true}); });
