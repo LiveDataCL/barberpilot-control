@@ -1428,7 +1428,7 @@
         </div>
         <div class="fid-card">
           <div class="fid-h">Buscar cliente</div>
-          <input id="fidBuscar" class="fid-in" type="tel" inputmode="numeric" autocomplete="off" placeholder="Teléfono (mínimo 6 dígitos)" oninput="fidBuscarInput(this.value)">
+          <input id="fidBuscar" name="fid_buscar_telefono" class="fid-in" type="tel" inputmode="numeric" autocomplete="off" placeholder="Teléfono (mínimo 6 dígitos)" oninput="fidBuscarInput(this.value)">
           <div id="fidBuscarRes" style="margin-top:8px"></div>
         </div>
         <div class="fid-card">
@@ -1439,7 +1439,7 @@
         <div class="fid-card">
           <div class="fid-h">Entrada manual (cliente sin escanear)</div>
           <p class="fid-p">Auditada: quién la registra y cuándo. Antes de guardar se muestra nombre y últimos 4 dígitos.</p>
-          <input id="fidManualTel" class="fid-in" type="tel" inputmode="tel" placeholder="Teléfono">
+          <input id="fidManualTel" name="fid_manual_telefono" class="fid-in" type="tel" inputmode="numeric" autocomplete="off" placeholder="Teléfono">
           <div class="fid-act"><button class="fid-btn ghost" type="button" onclick="fidManualVerificar()">Verificar</button></div>
           <div id="fidManualOut" style="margin-top:8px"></div>
         </div>
@@ -2912,19 +2912,24 @@ function fidBonusBloque(caja, cliente){
 // modo 'dar': id = tarjeta del cliente. modo 'anular': id = el sello de bonificación.
 function fidBonusDialogo(modo, id, quien){
   var dar=modo==='dar';
-  var contenido='<div class="fid-muted" id="fidBonusQuien" style="margin-bottom:10px"></div>'
+  // Su propio <form> con el usuario (oculto) junto a la contraseña: el gestor de contraseñas del navegador empareja DENTRO del
+  // diálogo. Sin él toma el campo de texto anterior de la página (el teléfono de "Entrada manual") y le escribe el correo.
+  var contenido='<form id="fidBonusForm" onsubmit="return false">'
+    +'<input id="fidBonusUsuario" name="username" type="text" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">'
+    +'<div class="fid-muted" id="fidBonusQuien" style="margin-bottom:10px"></div>'
     +(dar
       ?'<label style="display:block;margin-bottom:8px">Motivo <select class="fid-in" id="fidBonusMotivo">'
         +Object.keys(FID_BONUS_MOTIVOS).map(function(k){ return '<option value="'+k+'">'+FID_BONUS_MOTIVOS[k]+'</option>'; }).join('')
         +'</select></label>'
         +'<label style="display:block;margin-bottom:8px">Detalle (obligatorio) <textarea class="fid-in" id="fidBonusTexto" maxlength="300" rows="3"></textarea></label>'
       :'<label style="display:block;margin-bottom:8px">Por qué se anula (mínimo 5 caracteres) <textarea class="fid-in" id="fidBonusTexto" maxlength="300" rows="3"></textarea></label>')
-    +'<label style="display:block">Tu contraseña del panel <input class="fid-in" id="fidBonusClave" type="password" autocomplete="current-password"></label>'
+    +'<label style="display:block">Tu contraseña del panel <input class="fid-in" id="fidBonusClave" name="password" type="password" autocomplete="current-password"></label>'
     +'<div id="fidBonusMsg" role="alert" style="margin-top:8px;font-size:14px;color:#a12622"></div>'
-    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidBonusOk" type="button">'+(dar?'Dar sello':'Anular sello')+'</button><button class="fid-btn ghost" id="fidBonusNo" type="button">Cancelar</button></div>';
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidBonusOk" type="button">'+(dar?'Dar sello':'Anular sello')+'</button><button class="fid-btn ghost" id="fidBonusNo" type="button">Cancelar</button></div></form>';
   var m=fidModalAbrir(dar?'Dar sello de bonificación':'Anular sello de bonificación', contenido);
   var el=function(s){ return m.el.querySelector(s); };
   el('#fidBonusQuien').textContent=quien;
+  el('#fidBonusUsuario').value=(sesionDatos(sesionToken())||{}).email||'';
   el('#fidBonusNo').addEventListener('click',function(){ m.cerrar(null); });
   el('#fidBonusOk').addEventListener('click',function(){
     var clave=el('#fidBonusClave'), msg=el('#fidBonusMsg'), ok=el('#fidBonusOk');
