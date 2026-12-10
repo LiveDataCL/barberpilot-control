@@ -3152,7 +3152,7 @@ function fidModalPresencia(ed, presentes, cb){
     var marca=!!(ed&&ed.cliente_id&&p.cliente_id&&p.cliente_id===ed.cliente_id);
     return fidOpcion('fidP', 'p:'+p.presencia_id, fidEsc2(p.nombre)+' · ••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' <span class="fid-muted">(manual)</span>':''), marca);
   }).join('');
-  var sinNada=presentes.length===0?'<div class="fid-muted" style="margin:6px 0">Nadie ha registrado llegada hoy.</div>':'';
+  var sinNada=presentes.length===0?'<div class="fid-muted" style="margin:6px 0">No hay llegadas pendientes de sello hoy.</div>':'';
   var contenido='<div class="fid-muted" style="margin-bottom:6px">Cliente de la cola: '+fidEsc2((ed&&ed.client_name)||'—')+'</div>'
     +sinNada+filas
     +fidOpcion('fidP','sin','Sin sello para esta venta',false)
@@ -3171,14 +3171,17 @@ function fidModalPresencia(ed, presentes, cb){
   // A refusal: the reason stays on screen and the dialog moves to "Sin sello para esta venta", so staff can press Continuar.
   var rechazar=function(c){
     manualId=null;
-    aviso.textContent=fidTextoPresenciaManual(c)+' La venta seguirá sin sello.'; aviso.style.display='block';
+    aviso.textContent=fidTextoPresenciaManual(c).replace(/[.\s]*$/,'')+'. La venta seguirá sin sello.'; aviso.style.display='block';
     var sin=m.el.querySelector('input[name="fidP"][value="sin"]'); if(sin) sin.checked=true;
     box.style.display='none';
   };
   m.el.querySelectorAll('input[name="fidP"]').forEach(function(r){ r.addEventListener('change',function(){ if(r.checked&&r.value!=='sin') aviso.style.display='none'; }); });
   m.el.querySelectorAll('input[name="fidP"]').forEach(function(r){ r.addEventListener('change',function(){ box.style.display=(r.value==='manual'&&r.checked)?'block':'none'; }); });
+  // Editing the number clears what was said about the previous one, and a presence confirmed for the previous number no longer counts.
+  m.el.querySelector('#fidModalTel').addEventListener('input',function(){ var p=m.el.querySelector('#fidManualPrev'); if(p) p.textContent=''; manualId=null; });
   m.el.querySelector('#fidManualVer').addEventListener('click',function(){
     var tel=m.el.querySelector('#fidModalTel').value;
+    var prev0=m.el.querySelector('#fidManualPrev'); if(prev0) prev0.textContent='Verificando…'; manualId=null;
     fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel})})
       .then(function(r){ return r.json(); })
       .then(function(j){
@@ -3255,7 +3258,7 @@ function fidCargarPresentes(){
       if(c) c.textContent=String(j.presentes.length);
       box.innerHTML=j.presentes.length
         ? j.presentes.map(function(p){ return '<div class="fid-row"><div class="fid-row-main"><b>'+fidEsc2(p.nombre)+'</b> <span class="fid-muted">••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' · manual':'')+'</span></div></div>'; }).join('')
-        : '<div class="fid-vac">Nadie ha registrado llegada hoy.</div>';
+        : '<div class="fid-vac">No hay llegadas pendientes de sello hoy.</div>';
     })
     .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red.</div>'; });
 }
