@@ -1419,6 +1419,11 @@
           <p class="fid-p">Cosas que el club no pudo resolver solo. Revísalas y márcalas como revisadas.</p>
           <div id="fidAlertas"></div>
         </div>
+        <div class="fid-card fid-full" id="fidAmbiguosCard" style="display:none">
+          <div class="fid-h">Socios por asignar a una ficha</div>
+          <p class="fid-p">Un socio coincidió con más de una ficha del mismo teléfono: no suma visitas a ninguna hasta que elijas. Solo se ofrecen fichas con su teléfono; nunca se une por nombre.</p>
+          <div id="fidAmbiguos"></div>
+        </div>
         <div class="fid-card">
           <div class="fid-h">Código QR para clientes</div>
           <p class="fid-p">Los clientes escanean este código con su teléfono y reciben su sello. El código cambia solo cada pocos segundos.</p>
@@ -1426,12 +1431,13 @@
         </div>
         <div class="fid-card">
           <div class="fid-h">Buscar cliente</div>
-          <input id="fidBuscar" class="fid-in" type="tel" inputmode="numeric" autocomplete="off" placeholder="Teléfono (mínimo 6 dígitos)" oninput="fidBuscarInput(this.value)">
+          <input id="fidBuscar" class="fid-in" type="text" inputmode="text" autocomplete="off" placeholder="Nombre o teléfono (6 dígitos o más)" oninput="fidBuscarInput(this.value)">
           <div id="fidBuscarRes" style="margin-top:8px"></div>
         </div>
         <div class="fid-card">
           <div class="fid-h">Presencias de hoy <span id="fidPresentesCount" class="fid-badge">0</span></div>
-          <p class="fid-p">Llegadas registradas hoy. Sin sello hasta que se cobre el servicio. Se muestran nombre y últimos 4 dígitos.</p>
+          <p class="fid-p">Todas las llegadas de hoy, con su estado. El sello se suma al cobrar el servicio. Se muestran nombre y últimos 4 dígitos.</p>
+          <div id="fidPresentesSub" class="fid-muted" style="margin:-4px 0 6px"></div>
           <div id="fidPresentes"></div>
         </div>
         <div class="fid-card">
@@ -2734,6 +2740,8 @@ function fidAplicarRol(){
   fidCargarPresentes();
   fidCargarHistorial();
   fidCargarAlertas();
+  fidCargarAmbiguos();
+  fidRefrescoProgramar();
   if(_panelRole==='admin') fidCargarConfig();
 }
 
@@ -2833,12 +2841,15 @@ function fidRecordar(memberId,tipo,refId){
 // ── Buscar cliente (teléfono, mínimo 6 dígitos) y su tarjeta ───────────────────
 function fidBuscarInput(val){
   clearTimeout(_fidBusqTimer);
-  var d=String(val||'').replace(/\D/g,'');
+  // Nombre (3 letras o más) o teléfono (6 dígitos o más). Con letras se busca por nombre; sin letras, por los dígitos.
+  var txt=String(val||'').trim();
+  var porNombre=/[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(txt);
+  var q=porNombre?txt:txt.replace(/\D/g,'');
   var out=document.getElementById('fidBuscarRes');
   if(!out) return;
-  if(d.length<6){ out.innerHTML=d.length?'<div class="fid-muted">Escribe al menos 6 dígitos.</div>':''; return; }
+  if(porNombre?q.length<3:q.length<6){ out.innerHTML=q.length?'<div class="fid-muted">'+(porNombre?'Escribe al menos 3 letras.':'Escribe al menos 6 dígitos.')+'</div>':''; return; }
   _fidBusqTimer=setTimeout(function(){
-    fetch(fidApi()+'buscar?q='+encodeURIComponent(d),{headers:getAuthHeaders()})
+    fetch(fidApi()+'buscar?q='+encodeURIComponent(q),{headers:getAuthHeaders()})
       .then(function(r){ return r.json(); })
       .then(function(j){
         if(!j.ok){ out.innerHTML='<div class="fid-muted">'+escHtml(j.error||'Error')+'</div>'; return; }
@@ -2850,7 +2861,9 @@ function fidBuscarInput(val){
             out.innerHTML=j.clientes.map(function(c){
               var st=(e.estado&&e.estado[c.cliente_id])||{inscrito:false};
               var tarjeta=st.inscrito?('Sellos '+st.sellos_ciclo+'/'+st.sellos_requeridos):'No inscrito en fidelidad';
-              return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(c.nombre||'')+'</b><div class="fid-muted">Tel. ••••'+escHtml(c.ultimos4)+'</div></div><div class="fid-row-act"><span class="fid-muted">'+tarjeta+'</span></div></div>';
+              // Solo un socio con tarjeta puede registrar su llegada desde aquí (la ficha sin tarjeta no).
+              var accion=(c.member_id&&st.inscrito)?'<button class="fid-btn ghost" type="button" data-mid="'+Number(c.member_id)+'" data-nombre="'+escAttr(c.nombre||'')+'" data-u4="'+escAttr(c.ultimos4||'')+'" onclick="fidLlegadaPorSocio(this.dataset.mid,this.dataset.nombre,this.dataset.u4)">Registrar llegada</button>':'';
+              return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(c.nombre||'')+'</b><div class="fid-muted">Tel. ••••'+escHtml(c.ultimos4)+'</div></div><div class="fid-row-act"><span class="fid-muted">'+tarjeta+'</span>'+accion+'</div></div>';
             }).join('');
           });
       })
@@ -3247,20 +3260,114 @@ function fidCargarHistorial(){
 }
 
 // Fidelidad tab: presencias de hoy (sin sello todavía) y entrada manual con vista previa.
+function fidColaTexto(c){
+  if(!c) return '';
+  var b=c.barbero?(' con '+c.barbero):'';
+  if(c.status==='IN_SERVICE') return 'En silla'+b;
+  if(c.barber_id==='pool') return 'En sala de espera';
+  return 'En cola'+b;
+}
+// Llegadas del día: todas, con su estado. La lista del cobro (presentes) no cambia: solo las abiertas.
 function fidCargarPresentes(){
   var box=document.getElementById('fidPresentes'); if(!box||!sessionStorage.getItem('panelJwt')) return;
   fetch(fidApi()+'presentes-hoy',{headers:getAuthHeaders()})
     .then(function(r){ return r.json(); })
     .then(function(j){
-      var c=document.getElementById('fidPresentesCount');
+      var c=document.getElementById('fidPresentesCount'), sub=document.getElementById('fidPresentesSub');
       if(!j.ok){ box.innerHTML='<div class="fid-vac">No se pudo cargar.</div>'; if(c) c.textContent='0'; return; }
-      if(!j.activo){ box.innerHTML='<div class="fid-vac">Fidelidad desactivada.</div>'; if(c) c.textContent='0'; return; }
-      if(c) c.textContent=String(j.presentes.length);
-      box.innerHTML=j.presentes.length
-        ? j.presentes.map(function(p){ return '<div class="fid-row"><div class="fid-row-main"><b>'+fidEsc2(p.nombre)+'</b> <span class="fid-muted">••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' · manual':'')+'</span></div></div>'; }).join('')
-        : '<div class="fid-vac">No hay llegadas pendientes de sello hoy.</div>';
+      if(!j.activo){ box.innerHTML='<div class="fid-vac">Fidelidad desactivada.</div>'; if(c) c.textContent='0'; if(sub) sub.textContent=''; return; }
+      var lista=Array.isArray(j.llegadas)?j.llegadas:(j.presentes||[]).map(function(p){ return Object.assign({estado:'abierta'},p); });
+      var pend=lista.filter(function(p){ return p.estado==='abierta'; }).length;
+      if(c) c.textContent=String(lista.length);
+      if(sub) sub.textContent=lista.length?(pend+' pendiente'+(pend===1?'':'s')+' de sello · '+(lista.length-pend)+' ya con sello u otro estado'):'';
+      box.innerHTML=lista.length
+        ? lista.map(function(p){
+            var estado=p.estado==='abierta'?'<span class="fid-muted">pendiente de sello</span>':p.estado==='consumida'?'<span class="fid-ok">con sello</span>':'<span class="fid-muted">'+fidEsc2(p.estado)+'</span>';
+            var cola=p.cola?'<div class="fid-muted">'+fidEsc2(fidColaTexto(p.cola))+'</div>':'';
+            // El botón sale solo para una llegada pendiente con ficha y que no esté ya en una silla o en la cola puesta por el personal.
+            var puede=p.estado==='abierta'&&p.cliente_id&&(!p.cola||(p.cola.de_escaneo&&p.cola.barber_id==='pool'&&p.cola.status!=='IN_SERVICE'));
+            var accion=puede?'<div class="fid-row-act"><button class="fid-btn ghost" type="button" data-cid="'+escAttr(p.cliente_id)+'" data-nombre="'+escAttr(p.nombre)+'" onclick="fidEnviarLlegada(this.dataset.cid,this.dataset.nombre)">Enviar a sala o silla</button></div>':'';
+            return '<div class="fid-row"><div class="fid-row-main"><b>'+fidEsc2(p.nombre)+'</b> <span class="fid-muted">••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' · manual':'')+'</span> · '+estado+cola+'</div>'+accion+'</div>';
+          }).join('')
+        : '<div class="fid-vac">Hoy no hay llegadas registradas.</div>';
     })
     .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red.</div>'; });
+}
+// Desde la fila: la ficha del socio entra a la cola con su nombre y teléfono del servidor (nunca texto del navegador).
+// La silla queda ligada a su ficha y a su llegada de hoy, así el cobro marca su sello por identidad, no por nombre.
+function fidEnviarLlegada(cid,nombre){
+  clienteEnviarACola(cid,nombre,'',{pool:true,alTerminar:function(){ fidCargarPresentes(); }});
+}
+// Buscar cliente -> Registrar llegada (sin teléfono): vista previa, confirmación y auditoría, como la entrada manual.
+function fidLlegadaPorSocio(mid,nombre,u4){
+  var id=Number(mid);
+  var m=fidModalAbrir('Registrar llegada','<div class="fid-muted" id="fidLpsMsg">Verificando…</div><div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidLpsOk" type="button" style="display:none">Confirmar llegada</button><button class="fid-btn ghost" id="fidLpsNo" type="button">Cerrar</button></div>');
+  var msg=m.el.querySelector('#fidLpsMsg'), ok=m.el.querySelector('#fidLpsOk');
+  m.el.querySelector('#fidLpsNo').addEventListener('click',function(){ m.cerrar(null); });
+  fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({member_id:id})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ msg.textContent=fidTextoPresenciaManual(j); return; }
+      if(j.ya_sello_hoy){ msg.textContent=fidTextoPresenciaManual(j); return; }
+      msg.innerHTML='Registrar la llegada de hoy de <b>'+fidEsc2(j.nombre)+'</b> ••••'+fidEsc2(j.ultimos4)+'. Queda auditada con tu nombre.';
+      ok.style.display='';
+      ok.addEventListener('click',function(){
+        ok.disabled=true;
+        fetch(fidApi()+'presencias/manual',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({member_id:id,confirmar:true})})
+          .then(function(r){ return r.json(); })
+          .then(function(c){
+            if(!c.ok){ ok.style.display='none'; msg.textContent=fidTextoPresenciaManual(c); return; }
+            m.cerrar(null); toast('✓ Llegada registrada: '+(c.nombre||nombre)); fidCargarPresentes();
+          }).catch(function(){ ok.disabled=false; msg.textContent='Error de red.'; });
+      });
+    }).catch(function(){ msg.textContent='Error de red.'; });
+}
+
+// Socios que coincidieron con más de una ficha: se elige a mano, solo entre las fichas con el MISMO teléfono. Nunca por nombre.
+function fidCargarAmbiguos(){
+  var card=document.getElementById('fidAmbiguosCard'), box=document.getElementById('fidAmbiguos');
+  if(!card||!box||!sessionStorage.getItem('panelJwt')||!(_panelRole==='admin'||_panelRole==='encargado')) return;
+  fetch(fidApi()+'miembros-ambiguos',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ return; }
+      var amb=j.miembros||[], eleg=j.elegidas||[];
+      card.style.display=(amb.length||eleg.length)?'':'none';
+      var h=amb.map(function(m){
+        return '<div class="fid-row"><div class="fid-row-main"><b>'+fidEsc2(m.nombre)+'</b> <span class="fid-muted">••••'+fidEsc2(m.ultimos4)+'</span>'
+          +'<div class="fid-muted">Hay '+m.candidatas.length+' fichas con este teléfono. Elige la correcta.</div></div><div class="fid-row-act">'
+          +m.candidatas.map(function(c){ return '<button class="fid-btn ghost" type="button" data-mid="'+Number(m.member_id)+'" data-cid="'+escAttr(c.cliente_id)+'" onclick="fidElegirFicha(this.dataset.mid,this.dataset.cid)">'+fidEsc2(c.nombre||'sin nombre')+' · '+Number(c.ventas)+' ventas</button>'; }).join('')
+          +'</div></div>';
+      }).join('');
+      h+=eleg.map(function(m){
+        return '<div class="fid-row"><div class="fid-row-main"><b>'+fidEsc2(m.nombre)+'</b> <span class="fid-muted">••••'+fidEsc2(m.ultimos4)+' · ficha elegida por el personal</span></div>'
+          +'<div class="fid-row-act"><button class="fid-btn ghost" type="button" data-mid="'+Number(m.member_id)+'" onclick="fidDeshacerFicha(this.dataset.mid)">Deshacer</button></div></div>';
+      }).join('');
+      box.innerHTML=h;
+    }).catch(function(){});
+}
+function fidElegirFicha(mid,cid){
+  fetch(fidApi()+'miembros/'+Number(mid)+'/ficha',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({cliente_id:cid})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){ toast(j.ok?'✓ Ficha elegida':'No se pudo elegir la ficha.'); fidCargarAmbiguos(); fidCargarAlertas(); })
+    .catch(function(){ toast('Error de red.'); });
+}
+function fidDeshacerFicha(mid){
+  fetch(fidApi()+'miembros/'+Number(mid)+'/ficha/deshacer',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){ toast(j.ok?'✓ Elección deshecha: el socio vuelve a quedar sin ficha':'No se pudo deshacer.'); fidCargarAmbiguos(); })
+    .catch(function(){ toast('Error de red.'); });
+}
+// Cada 60 s mientras se mira la pestaña Fidelidad: llegadas, historial y socios por resolver.
+var _fidRefrescoTimer=null;
+function fidRefrescoProgramar(){
+  if(_fidRefrescoTimer) return;
+  _fidRefrescoTimer=setInterval(function(){
+    var p=document.getElementById('pFid');
+    if(!p||!p.classList.contains('on')||document.visibilityState!=='visible') return;
+    if(!sessionStorage.getItem('panelJwt')||!(_panelRole==='admin'||_panelRole==='encargado')) return;
+    fidCargarPresentes(); fidCargarHistorial(); fidCargarAmbiguos();
+  },60000);
 }
 function fidManualVerificar(){
   var tel=document.getElementById('fidManualTel').value, out=document.getElementById('fidManualOut');
@@ -4723,7 +4830,7 @@ function showTab(id,el){
 // switched panes: Comisiones, Períodos and Meta stayed empty.)
 function _alAbrirPestana(id){
   if(id==='pTv')tvEntrar();
-  if(id==='pFid')fidCargarAlertas();
+  if(id==='pFid'){ fidCargarAlertas(); fidCargarPresentes(); fidCargarHistorial(); fidCargarAmbiguos(); }
   if(id==='pSum')renderSum();
   if(id==='pCierre')renderCierre();
   if(id==='pCaja')renderCaja();
@@ -10922,7 +11029,7 @@ var CLIENTES_SORT_COLUMNS={
   ultimo_barbero: function(c){return clientesBarberoNombre(c.ultimo_barbero).toLowerCase();},
   total_visitas: function(c){return c.total_visitas||0;},
   ultima_visita: function(c){return c.ultima_visita||'';},
-  dias_desde_ultima:   function(c){return c.dias_desde_ultima;},
+  dias_desde_ultima:   function(c){return c.dias_desde_ultima==null?Infinity:c.dias_desde_ultima;},
   riesgo_fuga:   function(c){return c.riesgo_fuga?1:0;},
   gasto_total:   function(c){return c.gasto_total||0;}
 };
@@ -11064,6 +11171,7 @@ function renderClientesSummary(s){
     +'<span style="color:var(--ok)">'+s.confianza_alta+' alta</span> &middot; '
     +'<span style="color:var(--info)">'+s.confianza_media+' media</span> &middot; '
     +'<span style="color:#791f1f">'+s.confianza_baja+' baja</span> &middot; '
+    +(s.socios_sin_visitas?s.socios_sin_visitas+' socios sin visitas &middot; ':'')
     +s.anonimos_excluidos+' anónimos excluidos (sin datos) &middot; '
     +'<span style="color:var(--warn)">'+s.riesgo_fuga_count+' en riesgo de fuga</span> (&gt;'+s.riesgo_fuga_dias_umbral+' días sin volver)';
 }
@@ -11095,7 +11203,8 @@ function clientesBarberoNombre(bid){
 var CLIENTES_TELEFONO_PLACEHOLDER='+56900000000';
 
 function clientesWaButtons(c){
-  var telOk=c.confianza_identidad==='alta'&&c.telefono&&c.telefono!==CLIENTES_TELEFONO_PLACEHOLDER;
+  // Un socio sin visitas todavía no tiene un servicio que agradecer.
+  var telOk=c.confianza_identidad==='alta'&&c.total_visitas>0&&c.telefono&&c.telefono!==CLIENTES_TELEFONO_PLACEHOLDER;
   if(!telOk)return '';
   var barberoNombre=clientesBarberoNombre(c.ultimo_barbero);
   var msgAgradecimiento='💈 Hola '+c.nombre+', ¡Fue un gusto atenderte hoy en '+(BP.nombreCorto||BP.nombre)+'!'+(BP.reservaUrl?' Te dejo por acá el link de nuestra página en donde podrás agendar muy fácil tu próximo servicio con '+barberoNombre+'.':' Con gusto te atendemos de nuevo con '+barberoNombre+'.')+'\n¡Te esperamos!'+(BP.reservaUrl?'\n'+BP.reservaUrl:'');
@@ -11119,7 +11228,8 @@ function clientesColaButton(c){
     +'onclick="clienteEnviarACola(this.dataset.cid,this.dataset.nombre,this.dataset.tel)" title="Agregar a este cliente a la cola ahora">📥 Enviar a la cola</button>';
 }
 var _colaEnviando=false;
-function clienteEnviarACola(cid,nombre,tel){
+function clienteEnviarACola(cid,nombre,tel,opciones){
+  opciones=opciones||{};
   var prev=document.getElementById('clienteColaOverlay'); if(prev) prev.remove();
   if(!SS.length){ toast('El catálogo de servicios todavía no cargó: intenta de nuevo en unos segundos'); return; }
   var ov=document.createElement('div'); ov.id='clienteColaOverlay';
@@ -11134,7 +11244,7 @@ function clienteEnviarACola(cid,nombre,tel){
     +'<label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3)">Servicio</label>'
     +'<select id="colaSvc" style="'+campo+';margin:4px 0 12px">'+optsSvc+'</select>'
     +'<label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--text3)">Barbero</label>'
-    +'<select id="colaBid" style="'+campo+';margin:4px 0 6px"><option value="any">Cualquiera (según la rotación)</option>'+optsBB+'</select>'
+    +'<select id="colaBid" style="'+campo+';margin:4px 0 6px">'+(opciones.pool?'<option value="pool">Sala de espera (sin barbero todavía)</option>':'')+'<option value="any">Cualquiera (según la rotación)</option>'+optsBB+'</select>'
     +'<div id="colaMsg" style="font-size:12px;color:var(--err);min-height:16px;margin-bottom:8px"></div>'
     +'<div style="display:flex;gap:8px;justify-content:flex-end">'
     +'<button id="colaCancelar" style="padding:8px 14px;background:var(--surface);border:1.5px solid var(--text);border-radius:var(--r);font-size:13px;font-weight:600;cursor:pointer">Cancelar</button>'
@@ -11156,6 +11266,7 @@ function clienteEnviarACola(cid,nombre,tel){
         ov.remove();
         toast('✓ '+((r.j.cliente&&r.j.cliente.nombre)||nombre)+' está en la cola'+(r.j.resolved_barber_name?' con '+r.j.resolved_barber_name:'')+(r.j.status==='IN_SERVICE'?' (ya en silla)':' · posición #'+r.j.queue_position));
         var ps=document.getElementById('pSala'); if(ps&&ps.classList.contains('on')) renderSala();
+        if(opciones.alTerminar) opciones.alTerminar();
       } else {
         btn.disabled=false;
         msg.textContent=(r.j&&(r.j.detalle||r.j.error))||(r.status===0?'Sin conexión con el servidor.':'El servidor respondió '+r.status+'.');
@@ -11187,13 +11298,13 @@ function renderClientesTable(list){
       ? '<span style="cursor:pointer;text-decoration:underline;color:var(--info)" data-cid="'+escAttr(c.cliente_real_id)+'" data-nombre="'+escAttr(c.nombre)+'" data-intervalo="'+(c.intervalo_mediano_dias!=null?c.intervalo_mediano_dias:'')+'" onclick="abrirClienteHistorial(this)">'+escAttr(c.nombre)+'</span>'
       : escAttr(c.nombre);
     h+='<tr>'
-      +'<td style="font-weight:500">'+nombreCell+'</td>'
+      +'<td style="font-weight:500">'+nombreCell+(c.socio?' <span class="badge be" title="Socio del club: nombre y teléfono del registro">Socio</span>':'')+'</td>'
       +'<td style="font-family:var(--mono);color:var(--text2)">'+(c.telefono?escAttr(c.telefono):'<span style="color:var(--text3)">sin teléfono</span>')+'</td>'
       +'<td>'+clientesConfianzaBadge(c.confianza_identidad)+'</td>'
       +'<td>'+escAttr(clientesBarberoNombre(c.ultimo_barbero))+'</td>'
       +'<td style="text-align:right;font-family:var(--mono)">'+c.total_visitas+'</td>'
-      +'<td style="font-family:var(--mono);color:var(--text2)">'+escAttr(c.ultima_visita)+'</td>'
-      +'<td style="text-align:right;font-family:var(--mono)'+(c.dias_desde_ultima>30?';color:var(--warn);font-weight:600':'')+'">'+c.dias_desde_ultima+'</td>'
+      +'<td style="font-family:var(--mono);color:var(--text2)">'+(c.ultima_visita?escAttr(c.ultima_visita):'—')+'</td>'
+      +'<td style="text-align:right;font-family:var(--mono)'+(c.dias_desde_ultima!=null&&c.dias_desde_ultima>30?';color:var(--warn);font-weight:600':'')+'">'+(c.dias_desde_ultima==null?'—':c.dias_desde_ultima)+'</td>'
       +'<td>'+(c.riesgo_fuga?'<span class="badge btr">⚠ En riesgo</span>':'')+'</td>'
       +'<td style="text-align:right;font-family:var(--mono);font-weight:600">$'+fmt(c.gasto_total)+'</td>'
       +'<td style="white-space:nowrap">'+clientesColaButton(c)+clientesWaButtons(c)+'</td>'
@@ -11235,6 +11346,16 @@ function abrirClienteHistorial(el){
       document.getElementById('clienteHistorialBody').innerHTML='<div class="empty"><div class="empty-ico">⚠</div><div>Error al cargar el historial. Cierra e intenta de nuevo.</div></div>';
     });
 }
+function clienteDesvincularVenta(rid){
+  if(!confirm('¿Quitar esta venta de la ficha? Queda registrado y se puede volver a unir.')) return;
+  fetch(API_URL+'/api/v2/loyalty/ventas/'+encodeURIComponent(rid)+'/desvincular',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      toast(j.ok?'✓ Venta quitada de la ficha':(j.error==='venta_cambiada'?'La venta ya cambió de ficha: no se toca.':'No se pudo quitar la venta.'));
+      if(j.ok){ cerrarClienteHistorial(); if(typeof renderClientesPanel==='function') renderClientesPanel(); }
+    })
+    .catch(function(){ toast('Error de red.'); });
+}
 function cerrarClienteHistorial(){
   document.getElementById('clienteHistorialOverlay').classList.remove('on');
 }
@@ -11248,7 +11369,7 @@ function renderClienteHistorial(registros){
     document.getElementById('clienteHistorialBody').innerHTML=h;
     return;
   }
-  h+='<table class="rt"><thead><tr><th>Fecha</th><th>Servicio</th><th style="text-align:right">Precio</th><th>Barbero</th><th>Pago</th></tr></thead><tbody>';
+  h+='<table class="rt"><thead><tr><th>Fecha</th><th>Servicio</th><th style="text-align:right">Precio</th><th>Barbero</th><th>Pago</th><th></th></tr></thead><tbody>';
   for(var i=0;i<registros.length;i++){
     var r=registros[i];
     var bc=r.pago==='efectivo'?'be':r.pago==='debito'?'bd':'btr';
@@ -11258,6 +11379,7 @@ function renderClienteHistorial(registros){
       +'<td style="text-align:right;font-family:var(--mono);font-weight:600">$'+fmt(r.precio)+'</td>'
       +'<td>'+escAttr(r.bnom)+'</td>'
       +'<td><span class="badge '+bc+'">'+escAttr(etiquetaPago(r.pago))+'</span></td>'
+      +'<td>'+(r.vinculo_deshacible?'<button class="bsm" data-rid="'+escAttr(r.id)+'" onclick="clienteDesvincularVenta(this.dataset.rid)" title="Esta venta se unió a la ficha por el sello del club. Quitarla de esta ficha.">Quitar de esta ficha</button>':'')+'</td>'
       +'</tr>';
   }
   h+='</tbody></table>';
