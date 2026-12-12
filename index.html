@@ -1642,7 +1642,7 @@
           <button class="fb on" onclick="clientesSetSocio('',this)">Todos</button>
           <button class="fb" onclick="clientesSetSocio('socios',this)">Socios</button>
           <button class="fb" onclick="clientesSetSocio('no',this)">No socios</button>
-          <span style="font-size:11px;color:var(--text3);align-self:center;margin-left:6px" title="Estado de cada socio en su tarjeta de sellos">🔥 le falta 1 sello y está a tiempo · 🟢 al día · 🟡 tibio · 🧊 frío</span>
+          <span style="font-size:11px;color:var(--text3);align-self:center;margin-left:6px" title="Estado de cada socio en su tarjeta de sellos">🔥 le falta 1 sello y está a tiempo · 🟢 al día · 🟡 tibio · 🧊 frío · ⚪ inscrito sin visitas</span>
         </div>
         <div class="fbar" style="margin-bottom:6px;flex-wrap:wrap">
           <span style="font-size:11px;color:var(--text3);align-self:center;margin-right:2px">Confianza:</span>
@@ -11503,7 +11503,8 @@ var CLIENTES_CLUB_ESTADOS={
   frio:     {emoji:'🧊', texto:'Frío', orden:0},
   tibio:    {emoji:'🟡', texto:'Tibio', orden:1},
   caliente: {emoji:'🔥', texto:'Le falta 1 sello y está a tiempo', orden:2},
-  al_dia:   {emoji:'🟢', texto:'Al día', orden:3}
+  al_dia:   {emoji:'🟢', texto:'Al día', orden:3},
+  sin_visitas: {emoji:'⚪', texto:'Inscrito, todavía sin visitas', orden:4}
 };
 function clientesClubCelda(c){
   if(!c.socio) return '';
@@ -11547,7 +11548,7 @@ var CLIENTES_SORT_COLUMNS={
   dias_desde_ultima:   function(c){return c.dias_desde_ultima==null?Infinity:c.dias_desde_ultima;},
   riesgo_fuga:   function(c){return c.riesgo_fuga?1:0;},
   gasto_total:   function(c){return c.gasto_total||0;},
-  club:          function(c){ if(!c.socio) return 9; var k=c.club&&CLIENTES_CLUB_ESTADOS[c.club.estado]; return k?k.orden:4; }
+  club:          function(c){ if(!c.socio) return 9; var k=c.club&&CLIENTES_CLUB_ESTADOS[c.club.estado]; return k?k.orden:5; }
 };
 function clientesSortClick(col){
   if(_clientesColSort===col){
