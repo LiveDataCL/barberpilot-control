@@ -1246,6 +1246,12 @@
             <label>Plazo del segundo escalón (días desde el primer sello) <input class="fid-in" id="fidCfgT2Dias" type="number" min="8" max="365" step="1"></label>
             <label>Descuento del segundo escalón (%) <input class="fid-in" id="fidCfgT2Desc" type="number" min="1" max="100" step="1"></label>
           </div>
+          <div class="fid-muted" style="font-size:12px;margin-top:6px">La tarjeta motiva a completar en el plazo normal. El descuento menor se muestra solo a quien va atrasado: desde el día del ciclo que indiques según los sellos que lleva (día 1 = primer sello). Solo cambia lo que dice la tarjeta: si completa en el plazo normal, recibe el descuento completo.</div>
+          <div class="fid-grid2">
+            <label>Con 1 sello, mostrar desde el día <input class="fid-in" id="fidCfgT2Aviso1" type="number" min="1" max="365" step="1"></label>
+            <label>Con 2 sellos, mostrar desde el día <input class="fid-in" id="fidCfgT2Aviso2" type="number" min="1" max="365" step="1"></label>
+            <label>Con 3 sellos, mostrar desde el día <input class="fid-in" id="fidCfgT2Aviso3" type="number" min="1" max="365" step="1"></label>
+          </div>
           <div class="fid-muted" style="font-size:12px">Cambia las reglas del club que ven los clientes: conviene que el abogado revise el texto antes de activarlo. Se aplica solo a tarjetas vigentes el día que se activa.</div>
           <div class="fid-h" style="margin-top:12px;font-size:13px">Estado de socios en Clientes</div>
           <div class="fid-grid2">
@@ -2959,6 +2965,7 @@ function fidCargarConfig(){
       document.getElementById('fidCfgT2').checked=c.tier2_enabled===true;
       document.getElementById('fidCfgT2Dias').value=c.tier2_cycle_days!=null?c.tier2_cycle_days:120;
       document.getElementById('fidCfgT2Desc').value=c.tier2_discount_pct!=null?c.tier2_discount_pct:25;
+      [['fidCfgT2Aviso1','tier2_aviso_dia_1',45],['fidCfgT2Aviso2','tier2_aviso_dia_2',60],['fidCfgT2Aviso3','tier2_aviso_dia_3',91]].forEach(function(x){ document.getElementById(x[0]).value=c[x[1]]!=null?c[x[1]]:x[2]; });
       document.getElementById('fidCfgTibio').value=c.club_estado_dias_tibio!=null?c.club_estado_dias_tibio:30;
       document.getElementById('fidCfgFrio').value=c.club_estado_dias_frio!=null?c.club_estado_dias_frio:45;
     })
@@ -2985,7 +2992,7 @@ function fidCfgCambios(){
   if(appi!==(c.club_app_instalable===true)) out.club_app_instalable=appi;
   var t2=document.getElementById('fidCfgT2').checked;
   if(t2!==(c.tier2_enabled===true)) out.tier2_enabled=t2;
-  [['fidCfgT2Dias','tier2_cycle_days',120],['fidCfgT2Desc','tier2_discount_pct',25],['fidCfgTibio','club_estado_dias_tibio',30],['fidCfgFrio','club_estado_dias_frio',45]].forEach(function(x){
+  [['fidCfgT2Dias','tier2_cycle_days',120],['fidCfgT2Desc','tier2_discount_pct',25],['fidCfgT2Aviso1','tier2_aviso_dia_1',45],['fidCfgT2Aviso2','tier2_aviso_dia_2',60],['fidCfgT2Aviso3','tier2_aviso_dia_3',91],['fidCfgTibio','club_estado_dias_tibio',30],['fidCfgFrio','club_estado_dias_frio',45]].forEach(function(x){
     var v=Number(document.getElementById(x[0]).value);
     if(v!==(c[x[1]]!=null?Number(c[x[1]]):x[2])) out[x[1]]=v;
   });
