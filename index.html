@@ -1262,6 +1262,11 @@
           <label>WhatsApp del local (solo números, con código de país, ej. 569…) <input class="fid-in" id="fidCfgWsp" type="tel" inputmode="numeric" placeholder="569…"></label>
           <label class="fid-check"><input type="checkbox" id="fidCfgBurbuja"> Burbuja de WhatsApp en la tarjeta (para agendar o consultar)</label>
           <label class="fid-check"><input type="checkbox" id="fidCfgApp"> Ofrecer instalar la tarjeta en el teléfono, con lector del QR</label>
+          <div class="fid-h" style="margin-top:12px;font-size:13px">Confirmar el número del cliente</div>
+          <label class="fid-check"><input type="checkbox" id="fidCfgVerif"> Pedir un código por WhatsApp antes de abrir una tarjeta (una vez por teléfono)</label>
+          <div class="fid-muted" style="font-size:12px">Así nadie abre la tarjeta de otro escribiendo su número. El código lo envía el encargado desde el WhatsApp del local, en “Códigos por enviar”.</div>
+          <label class="fid-check"><input type="checkbox" id="fidCfgVerifEnt"> Además, confirmar solo cuando el cliente escribe al número conectado a WhatsApp (automático)</label>
+          <label>Número conectado a la API de WhatsApp (solo números, ej. 569…) <input class="fid-in" id="fidCfgVerifNum" type="tel" inputmode="numeric" placeholder="569…"></label>
           <div class="fid-act">
             <button class="fid-btn" onclick="fidGuardarConfig(false)">Guardar</button>
             <button class="fid-btn ghost" id="fidCfgUndoBtn" onclick="fidDeshacerConfig()" style="display:none">Deshacer último cambio</button>
@@ -1455,6 +1460,11 @@
           <div class="fid-h">Buscar cliente</div>
           <input id="fidBuscar" class="fid-in" type="text" inputmode="text" autocomplete="off" placeholder="Nombre o teléfono (6 dígitos o más)" oninput="fidBuscarInput(this.value)">
           <div id="fidBuscarRes" style="margin-top:8px"></div>
+        </div>
+        <div class="fid-card fid-full" id="fidVerifCard" style="display:none">
+          <div class="fid-h">Códigos por enviar <span id="fidVerifCount" class="fid-badge">0</span></div>
+          <p class="fid-p">Un cliente quiere abrir su tarjeta y debe confirmar que el número es suyo. Toca “Enviar código”: se abre WhatsApp con el mensaje listo para <b>su propio número</b>; envíalo desde el WhatsApp del local. Nunca digas el código en voz alta ni lo escribas tú en su teléfono.</p>
+          <div id="fidVerif"></div>
         </div>
         <div class="fid-card">
           <div class="fid-h">Presencias de hoy <span id="fidPresentesCount" class="fid-badge">0</span></div>
@@ -2770,6 +2780,7 @@ function fidAplicarRol(){
   fidCargarHistorial();
   fidCargarAlertas();
   fidCargarAmbiguos();
+  fidCargarVerificaciones();
   fidRefrescoProgramar();
   if(_panelRole==='admin') fidCargarConfig();
 }
@@ -2961,6 +2972,9 @@ function fidCargarConfig(){
       document.getElementById('fidCfgWsp').value=c.agenda_whatsapp||'';
       document.getElementById('fidCfgBurbuja').checked=c.club_whatsapp_burbuja===true;
       document.getElementById('fidCfgApp').checked=c.club_app_instalable===true;
+      document.getElementById('fidCfgVerif').checked=c.club_verificacion===true;
+      document.getElementById('fidCfgVerifEnt').checked=c.club_verificacion_entrante===true;
+      document.getElementById('fidCfgVerifNum').value=c.club_verificacion_numero||'';
       // Second tier and the Clientes status thresholds: absent on the server = off / the defaults (120 days, 25%, 30 and 45 days).
       document.getElementById('fidCfgT2').checked=c.tier2_enabled===true;
       document.getElementById('fidCfgT2Dias').value=c.tier2_cycle_days!=null?c.tier2_cycle_days:120;
@@ -2990,6 +3004,11 @@ function fidCfgCambios(){
   if(wsp!==String(c.agenda_whatsapp||'')) out.agenda_whatsapp=wsp;
   if(bur!==(c.club_whatsapp_burbuja===true)) out.club_whatsapp_burbuja=bur;
   if(appi!==(c.club_app_instalable===true)) out.club_app_instalable=appi;
+  var ver=document.getElementById('fidCfgVerif').checked, vent=document.getElementById('fidCfgVerifEnt').checked;
+  var vnum=String(document.getElementById('fidCfgVerifNum').value||'').replace(/\D/g,'');
+  if(ver!==(c.club_verificacion===true)) out.club_verificacion=ver;
+  if(vent!==(c.club_verificacion_entrante===true)) out.club_verificacion_entrante=vent;
+  if(vnum!==String(c.club_verificacion_numero||'')) out.club_verificacion_numero=vnum;
   var t2=document.getElementById('fidCfgT2').checked;
   if(t2!==(c.tier2_enabled===true)) out.tier2_enabled=t2;
   [['fidCfgT2Dias','tier2_cycle_days',120],['fidCfgT2Desc','tier2_discount_pct',25],['fidCfgT2Aviso1','tier2_aviso_dia_1',45],['fidCfgT2Aviso2','tier2_aviso_dia_2',60],['fidCfgT2Aviso3','tier2_aviso_dia_3',91],['fidCfgTibio','club_estado_dias_tibio',30],['fidCfgFrio','club_estado_dias_frio',45]].forEach(function(x){
@@ -3017,6 +3036,7 @@ function fidGuardarConfig(confirmar){
       if(porConfirmar.length && porConfirmar.length===(j.errores||[]).length){
         var nombres={discount_pct:'El descuento del premio',tier2_discount_pct:'El descuento del segundo escalón'};
         var lineas=porConfirmar.map(function(e){
+          if(e.campo==='club_verificacion') return 'Se pide un código por WhatsApp antes de abrir una tarjeta: cada socio lo confirma una vez en su teléfono (también quienes ya la tenían abierta). El encargado debe enviar los códigos desde “Códigos por enviar”.';
           if(e.campo==='tier2_enabled') return 'Se activa el segundo escalón: quien complete la tarjeta después del plazo normal recibe el descuento menor. Cambia las reglas que ven los clientes.';
           return (nombres[e.campo]||e.campo)+' pasaría de '+e.anterior+'% a '+e.nuevo+'%.';
         });
@@ -3417,6 +3437,49 @@ function fidDeshacerFicha(mid){
     .then(function(j){ toast(j.ok?'✓ Elección deshecha: el socio vuelve a quedar sin ficha':'No se pudo deshacer.'); fidCargarAmbiguos(); })
     .catch(function(){ toast('Error de red.'); });
 }
+// ── Códigos por enviar (interruptor club_verificacion): el cliente espera en el local, así que se mira cada 15 s ───────
+// Solo nombre y últimos 4 dígitos. El enlace de WhatsApp lo arma el servidor, siempre al número del propio socio.
+var _fidVerifTimer=null;
+function fidCargarVerificaciones(){
+  var card=document.getElementById('fidVerifCard'), box=document.getElementById('fidVerif');
+  if(!card||!box||!sessionStorage.getItem('panelJwt')||!(_panelRole==='admin'||_panelRole==='encargado')) return;
+  fetch(fidApi()+'verificaciones',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var activa=!!(j&&j.ok&&j.activa);
+      card.style.display=activa?'':'none';
+      if(activa&&!_fidVerifTimer) _fidVerifTimer=setInterval(function(){
+        var p=document.getElementById('pFid');
+        if(p&&p.classList.contains('on')&&document.visibilityState==='visible') fidCargarVerificaciones();
+      },15000);
+      if(!activa){ if(_fidVerifTimer){ clearInterval(_fidVerifTimer); _fidVerifTimer=null; } return; }
+      var filas=j.filas||[];
+      var c=document.getElementById('fidVerifCount'); if(c) c.textContent=String(filas.length);
+      box.innerHTML=filas.length?filas.map(function(f){
+        var tipo=f.tipo==='inscripcion'?'Inscripción nueva':'Abrir su tarjeta';
+        var accion=f.bloqueada?'<span class="fid-muted">Bloqueada: demasiados códigos incorrectos</span>'
+          :f.puede_enviar?'<button class="fid-btn" onclick="fidEnviarCodigo('+Number(f.id)+')">'+(f.envios?'Enviar otro código':'Enviar código')+'</button>'
+          :'<span class="fid-muted">Ya se enviaron '+Number(f.envios)+' códigos</span>';
+        var envios=f.envios?' · '+Number(f.envios)+' enviado'+(f.envios===1?'':'s'):'';
+        return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(f.nombre||'')+'</b> ·'+escHtml(f.ultimos4||'')+'<div class="fid-muted">'+tipo+envios+'</div></div><div class="fid-row-act">'+accion+'</div></div>';
+      }).join(''):'<div class="fid-vac">Nadie esperando un código.</div>';
+    })
+    .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red al cargar.</div>'; });
+}
+function fidEnviarCodigo(id){
+  // Pestaña en blanco de inmediato (para que el bloqueador no la corte); luego recibe el enlace de WhatsApp.
+  var w=window.open('about:blank','_blank');
+  fetch(fidApi()+'verificaciones/'+Number(id)+'/enviar',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ if(w) w.close(); toast(j.detalle||'No se pudo preparar el código.'); fidCargarVerificaciones(); return; }
+      if(w) w.location=j.url; else window.open(j.url,'_blank');
+      toast('WhatsApp abierto: envía el mensaje desde el WhatsApp del local.');
+      fidCargarVerificaciones();
+    })
+    .catch(function(){ if(w) w.close(); toast('Error de red: no se preparó el código.'); });
+}
+
 // Cada 60 s mientras se mira la pestaña Fidelidad: llegadas, historial y socios por resolver.
 var _fidRefrescoTimer=null;
 function fidRefrescoProgramar(){
@@ -4889,7 +4952,7 @@ function showTab(id,el){
 // switched panes: Comisiones, Períodos and Meta stayed empty.)
 function _alAbrirPestana(id){
   if(id==='pTv')tvEntrar();
-  if(id==='pFid'){ fidCargarAlertas(); fidCargarPresentes(); fidCargarHistorial(); fidCargarAmbiguos(); }
+  if(id==='pFid'){ fidCargarAlertas(); fidCargarPresentes(); fidCargarHistorial(); fidCargarAmbiguos(); fidCargarVerificaciones(); }
   if(id==='pSum')renderSum();
   if(id==='pCierre')renderCierre();
   if(id==='pCaja')renderCaja();
