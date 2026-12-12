@@ -3301,13 +3301,12 @@ var PROMO_ERRORES={sin_enlaces:'Quita el enlace o la dirección web del texto.',
   ya_hay_una_hoy:'Hoy ya se creó una promoción. Puedes enviar otra mañana.',limite_semana:'Ya se usaron las promociones de esta semana.',promos_desactivadas:'Las promociones están apagadas en Fidelidad · configuración.',
   sin_claves:'El servidor aún no tiene las claves de avisos.',requiere_confirmacion:'Falta confirmar el envío.'};
 function promoMsg(t){ var el=document.getElementById('promoMsg'); if(el) el.textContent=t; }
-function promoCuerpoFinal(c){ return String(c).replace(/[.!?¡¿\s]*$/,function(m){ return /[.!?]/.test(m)?m.trim():'.'; }); }
 function promoVista(){
   var j=_promoDatos||{}, tit=String(document.getElementById('promoTitulo').value||'').trim(), cue=String(document.getElementById('promoCuerpo').value||'').replace(/\s+/g,' ').trim();
   var local=j.nombre_local||'Tu tarjeta de sellos', max=j.cuerpo_max||160;
   document.getElementById('promoCuenta').textContent=cue.length+' / '+max;
   document.getElementById('promoVistaTitulo').textContent=tit?(local+' · '+tit):local;
-  document.getElementById('promoVistaCuerpo').textContent=(cue?promoCuerpoFinal(cue):'Tu mensaje')+' '+(j.texto_baja||'');
+  document.getElementById('promoVistaCuerpo').textContent=(cue||'Tu mensaje');
   var socios=Number(j.socios_con_promos)||0;
   var btn=document.getElementById('promoEnviarBtn');
   btn.disabled=!(j.activo&&j.claves_configuradas&&socios>0&&cue.length>=5&&Number(j.usadas_semana)<Number(j.max_semana));
@@ -3330,7 +3329,7 @@ function promoPintar(j){
     est.textContent=socios+' socio'+(socios===1?' aceptó':'s aceptaron')+' recibir promociones · Esta semana: '+Number(j.usadas_semana)+' de '+Number(j.max_semana);
     form.style.display='';
   }
-  document.getElementById('promoReglas').textContent='Sale entre las '+j.hora_desde+':00 y las '+j.hora_hasta+':00'+(j.en_horario?'':' (ahora está fuera de ese horario: sale en el próximo)')+'. Cada socio recibe máximo un aviso al día: quien ya recibió uno hoy la recibe mañana. El nombre del local y cómo dejar de recibirlas van siempre en el aviso.';
+  document.getElementById('promoReglas').textContent='Sale entre las '+j.hora_desde+':00 y las '+j.hora_hasta+':00'+(j.en_horario?'':' (ahora está fuera de ese horario: sale en el próximo)')+'. Cada socio recibe máximo un aviso al día: quien ya recibió uno hoy la recibe mañana. El aviso lleva el nombre del local; el socio deja de recibirlas desde su tarjeta.';
   var lista=document.getElementById('promoLista');
   if(!j.promos||!j.promos.length){ lista.textContent='Aún no se ha enviado ninguna.'; }
   else {
