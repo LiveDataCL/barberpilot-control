@@ -1301,8 +1301,6 @@
               </div>
               <div id="staffBB"></div>
               <button type="button" class="staff-add-btn adm-inact-btn" id="admInactBtn" onclick="admToggleInactivos()" aria-expanded="false" style="display:none">Mostrar barberos inactivos</button>
-              <div class="s1-31" id="staffOrden"></div>
-
               <!-- Agregar barbero -->
               <div class="staff-add-card" id="staffAddCard" style="display:none">
                 <div class="s1-32">Nuevo barbero</div>
@@ -1333,6 +1331,11 @@
                 </div>
               </div>
               <button onclick="staffShowAddCard()" id="staffShowAddBtn" class="staff-add-btn" style="margin-top:10px;width:100%;padding:10px;font-size:12px;background:var(--surface2)">+ Agregar barbero</button>
+            </div>
+
+            <!-- Orden de barberos (its title comes with the list, drawn by renderStaffOrden; the card stays hidden while the list is empty) -->
+            <div class="s1-29" id="admSecOrden">
+              <div class="s1-31" id="staffOrden"></div>
             </div>
 
             <!-- Períodos de trabajo (solo lectura) -->
@@ -1448,6 +1451,18 @@
         .adm-fid-cols{grid-template-columns:repeat(3,minmax(0,1fr))}
         .adm-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
       }
+      /* Each section is its own card (white box, border, title bar), so it is clear where one ends and the next starts. Classic design only: diseno v2 draws its own cards (.ds-sec). */
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff .adm-col > .s1-29{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:0 16px 16px;margin-bottom:16px !important;box-shadow:0 1px 3px rgba(0,0,0,.07);min-width:0}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff .adm-col > .s1-29 > .staff-section-hdr,
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #staffOrden > .staff-section-hdr:first-child{font-size:14px;font-weight:700;margin:0 -16px 12px;padding:11px 16px;background:var(--surface2);border-bottom:1px solid var(--border);border-radius:var(--rl) var(--rl) 0 0;flex-wrap:wrap;gap:4px 10px}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #fidConfigCard{border-radius:var(--rl);padding:0 16px 16px;margin-bottom:16px !important;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #fidConfigCard > .fid-h:first-child{font-size:14px;margin:0 -16px 14px;padding:11px 16px;background:var(--surface2);border-bottom:1px solid var(--border);border-radius:var(--rl) var(--rl) 0 0}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #staffTokenSection{margin-bottom:16px}
+      #pStaff #admSecOrden #staffOrden{margin-top:0}
+      #pStaff #admSecOrden:has(#staffOrden:empty){display:none}
+      /* the shortcut row: a solid band also covers the panel's top padding, so nothing shows above it while scrolling */
+      @media(min-width:901px){ #pStaff .adm-nav{box-shadow:0 -18px 0 var(--bg),0 6px 8px -6px rgba(0,0,0,.18)} }
+      #pStaff .adm-body [id^="admSec"],#pStaff .adm-body #fidConfigCard{scroll-margin-top:var(--adm-salto,64px)}
       /* inactive barbers are folded away under a button in Personal (they stay in Orden de barberos and Períodos) */
       #pStaff:not(.adm-ver-inactivos) #staffBB .staff-barber-card.inactive{display:none}
       #pStaff .adm-inact-btn{width:100%;margin:0 0 4px;padding:8px;background:var(--surface2)}
@@ -3270,7 +3285,7 @@ function fidElegirSello(ed, body, cb, productosTotal){
         if(extra===null){ fidCierreCancelado(); return; }
         if(extra.porTelefono){ fidPremioPorTelefono(ed, body, cb, productosTotal); return; }
         cb(Object.assign({}, body, extra));
-      });
+      }, { queueId: body&&body.queue_id, llegadas: Array.isArray(j.llegadas)?j.llegadas:[] });
     })
     .catch(function(){ cb(body); });
 }
@@ -3285,17 +3300,37 @@ function fidTextoPresenciaManual(c){
     default: return 'No se pudo registrar la presencia. Intenta de nuevo.';
   }
 }
-function fidModalPresencia(ed, presentes, cb){
-  var filas=presentes.map(function(p,i){
-    // Pre-selected only when the queue customer and the presence are the same customer (identity). Never by first name.
-    var marca=!!(ed&&ed.cliente_id&&p.cliente_id&&p.cliente_id===ed.cliente_id);
-    return fidOpcion('fidP', 'p:'+p.presencia_id, fidEsc2(p.nombre)+' · ••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' <span class="fid-muted">(manual)</span>':''), marca);
-  }).join('');
+// The arrival is the chair's customer when the server tied it to this queue row, or when both are the same customer record
+// (identity = phone). Never by first name.
+function fidEsDeLaSilla(p, ed, queueId){
+  var qid=Number(queueId||(ed&&ed.id)||0);
+  if(qid&&p.queue_id&&Number(p.queue_id)===qid) return true;
+  return !!(ed&&ed.cliente_id&&p.cliente_id&&p.cliente_id===ed.cliente_id);
+}
+// ctx: { queueId, llegadas }. When the chair's customer is identified (owner ask 2026-12-12), the window shows only that member:
+// the other arrivals of the day and the manual phone entry stay folded under "Es otra persona", for a wrong link.
+function fidModalPresencia(ed, presentes, cb, ctx){
+  ctx=ctx||{};
+  var opcion=function(p,marca){ return fidOpcion('fidP', 'p:'+p.presencia_id, fidEsc2(p.nombre)+' · ••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' <span class="fid-muted">(manual)</span>':''), marca); };
+  var suyas=presentes.filter(function(p){ return fidEsDeLaSilla(p, ed, ctx.queueId); });
+  // Already stamped today (the arrival is closed): nobody else's arrival belongs to this sale either.
+  var yaSello=!suyas.length&&(ctx.llegadas||[]).filter(function(l){ return l.estado==='consumida'&&fidEsDeLaSilla(l, ed, ctx.queueId); })[0];
+  var identificado=suyas.length>0||!!yaSello;
+  var otras=identificado?presentes.filter(function(p){ return suyas.indexOf(p)<0; }):presentes;
+  var filasSuyas=suyas.map(function(p){ return opcion(p, suyas.length===1); }).join('');
+  var filasOtras=otras.map(function(p){ return opcion(p, false); }).join('');
   var sinNada=presentes.length===0?'<div class="fid-muted" style="margin:6px 0">No hay llegadas pendientes de sello hoy.</div>':'';
+  var manual=fidOpcion('fidP','manual','Cliente sin escanear: entrar su teléfono',false);
+  var cuerpo=identificado
+    ? (yaSello?'<div class="fid-muted" style="margin:6px 0">'+fidEsc2(yaSello.nombre)+' ya sumó su sello hoy.</div>':'')+filasSuyas
+      +fidOpcion('fidP','sin','Sin sello para esta venta',!!yaSello)
+      +'<div style="margin:6px 0 2px"><button class="fid-btn ghost" id="fidOtraPersona" type="button" aria-expanded="false" style="font-size:13px;min-height:36px">Es otra persona'+(otras.length?' ('+otras.length+' más hoy)':'')+'</button></div>'
+      +'<div id="fidOtras" style="display:none">'+filasOtras+manual+'</div>'
+    : sinNada+filasOtras
+      +fidOpcion('fidP','sin','Sin sello para esta venta',false)
+      +manual;
   var contenido='<div class="fid-muted" style="margin-bottom:6px">Cliente de la cola: '+fidEsc2((ed&&ed.client_name)||'—')+'</div>'
-    +sinNada+filas
-    +fidOpcion('fidP','sin','Sin sello para esta venta',false)
-    +fidOpcion('fidP','manual','Cliente sin escanear: entrar su teléfono',false)
+    +cuerpo
     +'<div id="fidAviso" role="status" style="display:none;margin:8px 0 0;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#664d03;border:1px solid #e0b84a;font-size:14px"></div>'
     +'<div id="fidManualBox" style="display:none;margin:6px 0 4px 26px">'
       +'<input id="fidModalTel" class="fid-in" type="tel" inputmode="tel" placeholder="Teléfono" style="margin-bottom:6px">'
@@ -3306,6 +3341,11 @@ function fidModalPresencia(ed, presentes, cb){
   var m=fidModalAbrir('Sello de fidelidad', contenido, function(v){ cb(v); });
   var manualId=null;
   var box=m.el.querySelector('#fidManualBox');
+  var btnOtra=m.el.querySelector('#fidOtraPersona');
+  if(btnOtra) btnOtra.addEventListener('click',function(){
+    var o=m.el.querySelector('#fidOtras'), abrir=o.style.display==='none';
+    o.style.display=abrir?'block':'none'; btnOtra.setAttribute('aria-expanded',abrir?'true':'false');
+  });
   var aviso=m.el.querySelector('#fidAviso');
   // A refusal: the reason stays on screen and the dialog moves to "Sin sello para esta venta", so staff can press Continuar.
   var rechazar=function(c){
@@ -3404,20 +3444,49 @@ function fidCargarPresentes(){
       if(!j.activo){ box.innerHTML='<div class="fid-vac">Fidelidad desactivada.</div>'; if(c) c.textContent='0'; if(sub) sub.textContent=''; return; }
       var lista=Array.isArray(j.llegadas)?j.llegadas:(j.presentes||[]).map(function(p){ return Object.assign({estado:'abierta'},p); });
       var pend=lista.filter(function(p){ return p.estado==='abierta'; }).length;
+      var noAt=lista.filter(function(p){ return p.estado==='no_atendida'; }).length;
       if(c) c.textContent=String(lista.length);
-      if(sub) sub.textContent=lista.length?(pend+' pendiente'+(pend===1?'':'s')+' de sello · '+(lista.length-pend)+' ya con sello u otro estado'):'';
+      if(sub) sub.textContent=lista.length?(pend+' pendiente'+(pend===1?'':'s')+' de sello · '+(lista.length-pend-noAt)+' ya con sello u otro estado'+(noAt?' · '+noAt+' no se atendi'+(noAt===1?'ó':'eron'):'')):'';
       box.innerHTML=lista.length
         ? lista.map(function(p){
-            var estado=p.estado==='abierta'?'<span class="fid-muted">pendiente de sello</span>':p.estado==='consumida'?'<span class="fid-ok">con sello</span>':'<span class="fid-muted">'+fidEsc2(p.estado)+'</span>';
+            var estado=p.estado==='abierta'?'<span class="fid-muted">pendiente de sello</span>':p.estado==='consumida'?'<span class="fid-ok">con sello</span>':p.estado==='no_atendida'?'<span class="fid-muted">no se atendió</span>':'<span class="fid-muted">'+fidEsc2(p.estado)+'</span>';
             var cola=p.cola?'<div class="fid-muted">'+fidEsc2(fidColaTexto(p.cola))+'</div>':'';
             // El botón sale solo para una llegada pendiente con ficha y que no esté ya en una silla o en la cola puesta por el personal.
             var puede=p.estado==='abierta'&&p.cliente_id&&(!p.cola||(p.cola.de_escaneo&&p.cola.barber_id==='pool'&&p.cola.status!=='IN_SERVICE'));
-            var accion=puede?'<div class="fid-row-act"><button class="fid-btn ghost" type="button" data-cid="'+escAttr(p.cliente_id)+'" data-nombre="'+escAttr(p.nombre)+'" onclick="fidEnviarLlegada(this.dataset.cid,this.dataset.nombre)">Enviar a sala o silla</button></div>':'';
+            var btnEnviar=puede?'<button class="fid-btn ghost" type="button" data-cid="'+escAttr(p.cliente_id)+'" data-nombre="'+escAttr(p.nombre)+'" onclick="fidEnviarLlegada(this.dataset.cid,this.dataset.nombre)">Enviar a sala o silla</button>':'';
+            // "No se atendió": a pending arrival not in a chair. Only its state changes; it stays in this list and in the history.
+            var btnNoAt=(p.estado==='abierta'&&!(p.cola&&p.cola.status==='IN_SERVICE'))?'<button class="fid-btn ghost" type="button" data-pid="'+Number(p.presencia_id)+'" data-nombre="'+escAttr(p.nombre)+'" onclick="fidNoAtendida(this.dataset.pid,this.dataset.nombre)">No se atendió</button>':'';
+            var btnDeshacer=p.estado==='no_atendida'?'<button class="fid-btn ghost" type="button" data-pid="'+Number(p.presencia_id)+'" onclick="fidNoAtendidaDeshacer(this.dataset.pid)">Deshacer</button>':'';
+            var accion=(btnEnviar||btnNoAt||btnDeshacer)?'<div class="fid-row-act">'+btnEnviar+btnNoAt+btnDeshacer+'</div>':'';
             return '<div class="fid-row"><div class="fid-row-main"><b>'+fidEsc2(p.nombre)+'</b> <span class="fid-muted">••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' · manual':'')+'</span> · '+estado+cola+'</div>'+accion+'</div>';
           }).join('')
         : '<div class="fid-vac">Hoy no hay llegadas registradas.</div>';
     })
     .catch(function(){ box.innerHTML='<div class="fid-vac">Error de red.</div>'; });
+}
+// "No se atendió" (llegó y se registró, pero no tomó servicio hoy): sale de la ventana de sellos del cobro. No se borra:
+// sigue en Presencias de hoy con su estado y en el historial. Si estaba esperando en la cola, esa fila se cierra como "No se presentó".
+function fidNoAtendida(pid,nombre){
+  var m=fidModalAbrir('No se atendió','<div style="font-size:14px">'+fidEsc2(nombre)+' quedará como <b>no se atendió</b> hoy y ya no aparecerá al cobrar. Su registro no se borra: sigue en esta lista y en el historial. Si está esperando en la cola, sale de ella.</div>'
+    +'<div id="fidNoAtMsg" class="fid-muted" style="min-height:18px;margin-top:6px"></div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidNoAtOk" type="button">Marcar no se atendió</button><button class="fid-btn ghost" id="fidNoAtNo" type="button">Cancelar</button></div>');
+  var ok=m.el.querySelector('#fidNoAtOk'), msg=m.el.querySelector('#fidNoAtMsg');
+  m.el.querySelector('#fidNoAtNo').addEventListener('click',function(){ m.cerrar(null); });
+  ok.addEventListener('click',function(){
+    ok.disabled=true; msg.textContent='Guardando…';
+    fetch(fidApi()+'presencias/'+Number(pid)+'/no-atendida',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if(!j.ok){ ok.disabled=false; msg.textContent=j.detalle||'No se pudo marcar. Intenta de nuevo.'; return; }
+        m.cerrar(null); toast('✓ '+nombre+': no se atendió'); fidCargarPresentes();
+      }).catch(function(){ ok.disabled=false; msg.textContent='Error de red.'; });
+  });
+}
+function fidNoAtendidaDeshacer(pid){
+  fetch(fidApi()+'presencias/'+Number(pid)+'/no-atendida/deshacer',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){ toast(j.ok?'✓ Vuelve a quedar pendiente de sello':(j.detalle||'No se pudo deshacer.')); fidCargarPresentes(); })
+    .catch(function(){ toast('Error de red.'); });
 }
 // Desde la fila: la ficha del socio entra a la cola con su nombre y teléfono del servidor (nunca texto del navegador).
 // La silla queda ligada a su ficha y a su llegada de hoy, así el cobro marca su sello por identidad, no por nombre.
@@ -10527,6 +10596,9 @@ function renderStaffBB(){
 // barbers are folded away in Personal; the button shows how many there are and unfolds them. Nothing is saved or sent.
 function admIr(id){
   var el=document.getElementById(id); if(!el||!el.offsetParent) return;
+  var card=el.closest&&el.closest('#pStaff .adm-col > .s1-29'); if(card) el=card;   // jump to the top of the section's card (Orden: its card, not the list inside)
+  var p=document.getElementById('pStaff'), nav=p&&p.querySelector('.adm-nav');
+  if(p&&nav) p.style.setProperty('--adm-salto', (window.innerWidth>900 ? nav.offsetHeight+16 : 64)+'px');   // wide screens: the shortcut row stays on top, so stop just below it
   try{ el.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){ el.scrollIntoView(true); }
 }
 function admContarInactivos(){
