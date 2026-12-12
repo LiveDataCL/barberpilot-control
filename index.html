@@ -1240,6 +1240,18 @@
             <label>Descuento del premio (%) <input class="fid-in" id="fidCfgDesc" type="number" min="1" max="100" step="1"></label>
           </div>
           <label>Dirección del club (https) <input class="fid-in" id="fidCfgUrl" type="url" placeholder="https://…"></label>
+          <div class="fid-h" style="margin-top:12px;font-size:13px">Segundo escalón</div>
+          <label class="fid-check"><input type="checkbox" id="fidCfgT2"> Premio menor si completa la tarjeta después del plazo normal</label>
+          <div class="fid-grid2">
+            <label>Plazo del segundo escalón (días desde el primer sello) <input class="fid-in" id="fidCfgT2Dias" type="number" min="8" max="365" step="1"></label>
+            <label>Descuento del segundo escalón (%) <input class="fid-in" id="fidCfgT2Desc" type="number" min="1" max="100" step="1"></label>
+          </div>
+          <div class="fid-muted" style="font-size:12px">Cambia las reglas del club que ven los clientes: conviene que el abogado revise el texto antes de activarlo. Se aplica solo a tarjetas vigentes el día que se activa.</div>
+          <div class="fid-h" style="margin-top:12px;font-size:13px">Estado de socios en Clientes</div>
+          <div class="fid-grid2">
+            <label>🟡 Tibio desde (días sin venir) <input class="fid-in" id="fidCfgTibio" type="number" min="1" max="365" step="1"></label>
+            <label>🧊 Frío desde más de (días sin venir) <input class="fid-in" id="fidCfgFrio" type="number" min="2" max="366" step="1"></label>
+          </div>
           <div class="fid-h" style="margin-top:12px;font-size:13px">Tarjeta del cliente</div>
           <label>WhatsApp del local (solo números, con código de país, ej. 569…) <input class="fid-in" id="fidCfgWsp" type="tel" inputmode="numeric" placeholder="569…"></label>
           <label class="fid-check"><input type="checkbox" id="fidCfgBurbuja"> Burbuja de WhatsApp en la tarjeta (para agendar o consultar)</label>
@@ -1477,6 +1489,13 @@
         <div class="fbar" style="margin-bottom:6px;flex-wrap:wrap">
           <span style="font-size:11px;color:var(--text3);align-self:center;margin-right:2px">Barbero:</span>
           <div id="clientesBarberoFilters" style="display:contents"></div>
+        </div>
+        <div class="fbar" style="margin-bottom:6px;flex-wrap:wrap" id="clientesSocioFilters">
+          <span style="font-size:11px;color:var(--text3);align-self:center;margin-right:2px">Club:</span>
+          <button class="fb on" onclick="clientesSetSocio('',this)">Todos</button>
+          <button class="fb" onclick="clientesSetSocio('socios',this)">Socios</button>
+          <button class="fb" onclick="clientesSetSocio('no',this)">No socios</button>
+          <span style="font-size:11px;color:var(--text3);align-self:center;margin-left:6px" title="Estado de cada socio en su tarjeta de sellos">🔥 le falta 1 sello y está a tiempo · 🟢 al día · 🟡 tibio · 🧊 frío</span>
         </div>
         <div class="fbar" style="margin-bottom:6px;flex-wrap:wrap">
           <span style="font-size:11px;color:var(--text3);align-self:center;margin-right:2px">Confianza:</span>
@@ -2936,6 +2955,12 @@ function fidCargarConfig(){
       document.getElementById('fidCfgWsp').value=c.agenda_whatsapp||'';
       document.getElementById('fidCfgBurbuja').checked=c.club_whatsapp_burbuja===true;
       document.getElementById('fidCfgApp').checked=c.club_app_instalable===true;
+      // Second tier and the Clientes status thresholds: absent on the server = off / the defaults (120 days, 25%, 30 and 45 days).
+      document.getElementById('fidCfgT2').checked=c.tier2_enabled===true;
+      document.getElementById('fidCfgT2Dias').value=c.tier2_cycle_days!=null?c.tier2_cycle_days:120;
+      document.getElementById('fidCfgT2Desc').value=c.tier2_discount_pct!=null?c.tier2_discount_pct:25;
+      document.getElementById('fidCfgTibio').value=c.club_estado_dias_tibio!=null?c.club_estado_dias_tibio:30;
+      document.getElementById('fidCfgFrio').value=c.club_estado_dias_frio!=null?c.club_estado_dias_frio:45;
     })
     .catch(function(){ fidCfgMsg('Error de red al cargar la configuración.'); });
 }
@@ -2958,6 +2983,12 @@ function fidCfgCambios(){
   if(wsp!==String(c.agenda_whatsapp||'')) out.agenda_whatsapp=wsp;
   if(bur!==(c.club_whatsapp_burbuja===true)) out.club_whatsapp_burbuja=bur;
   if(appi!==(c.club_app_instalable===true)) out.club_app_instalable=appi;
+  var t2=document.getElementById('fidCfgT2').checked;
+  if(t2!==(c.tier2_enabled===true)) out.tier2_enabled=t2;
+  [['fidCfgT2Dias','tier2_cycle_days',120],['fidCfgT2Desc','tier2_discount_pct',25],['fidCfgTibio','club_estado_dias_tibio',30],['fidCfgFrio','club_estado_dias_frio',45]].forEach(function(x){
+    var v=Number(document.getElementById(x[0]).value);
+    if(v!==(c[x[1]]!=null?Number(c[x[1]]):x[2])) out[x[1]]=v;
+  });
   return out;
 }
 function fidGuardarConfig(confirmar){
@@ -2974,9 +3005,15 @@ function fidGuardarConfig(confirmar){
         fidCfgMsg('Guardado. Antes: '+JSON.stringify(j.anterior));
         return;
       }
-      var grande=(j.errores||[]).filter(function(e){ return e.error==='cambio_grande_requiere_confirmacion'; })[0];
-      if(grande){
-        if(confirm('El descuento pasaría de '+grande.anterior+'% a '+grande.nuevo+'%. ¿Confirmas el cambio?')) fidGuardarConfig(true);
+      // Changes that need a confirmation: a discount that moves a lot, and switching on the second tier. Asked once, together.
+      var porConfirmar=(j.errores||[]).filter(function(e){ return e.error==='cambio_grande_requiere_confirmacion'||e.error==='encender_requiere_confirmacion'; });
+      if(porConfirmar.length && porConfirmar.length===(j.errores||[]).length){
+        var nombres={discount_pct:'El descuento del premio',tier2_discount_pct:'El descuento del segundo escalón'};
+        var lineas=porConfirmar.map(function(e){
+          if(e.campo==='tier2_enabled') return 'Se activa el segundo escalón: quien complete la tarjeta después del plazo normal recibe el descuento menor. Cambia las reglas que ven los clientes.';
+          return (nombres[e.campo]||e.campo)+' pasaría de '+e.anterior+'% a '+e.nuevo+'%.';
+        });
+        if(confirm(lineas.join('\n')+'\n¿Confirmas el cambio?')) fidGuardarConfig(true);
         return;
       }
       fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||(j.error||'No se guardó.'));
@@ -11015,6 +11052,39 @@ var CLIENTES_PAGE_SIZE=30;
 // Debounced so large lists don't re-filter on every keystroke.
 var _clientesSearchText='';
 var _clientesSearchDebounceTimer=null;
+// Club filter (one click): '' all, 'socios' members only, 'no' non-members. Client-side, like the search.
+var _clientesSocioSel='';
+function clientesSetSocio(v,el){
+  _clientesSocioSel=v;
+  var bar=el.parentElement;var all=bar.querySelectorAll('.fb');for(var i=0;i<all.length;i++)all[i].classList.remove('on');
+  el.classList.add('on');
+  // Members only: listed by club status, cold ones first, so who needs a nudge is on top.
+  if(v==='socios'){ _clientesColSort='club'; _clientesColSortDir='asc'; }
+  _clientesPage=1;
+  renderClientesSorted();
+}
+function clientesMatchesSocio(c){
+  if(_clientesSocioSel==='socios') return !!c.socio;
+  if(_clientesSocioSel==='no') return !c.socio;
+  return true;
+}
+// Club status of a member (from the server: c.club.estado). Order for the column: cold first.
+var CLIENTES_CLUB_ESTADOS={
+  frio:     {emoji:'🧊', texto:'Frío', orden:0},
+  tibio:    {emoji:'🟡', texto:'Tibio', orden:1},
+  caliente: {emoji:'🔥', texto:'Le falta 1 sello y está a tiempo', orden:2},
+  al_dia:   {emoji:'🟢', texto:'Al día', orden:3}
+};
+function clientesClubCelda(c){
+  if(!c.socio) return '';
+  var k=c.club&&CLIENTES_CLUB_ESTADOS[c.club.estado];
+  if(!k) return '<span style="color:var(--text3)" title="Sin datos de la tarjeta">·</span>';
+  var d=c.club, partes=[k.texto, d.sellos+' de '+d.requeridos+' sellos'];
+  if(d.escalon===2) partes.push('en el segundo escalón');
+  if(d.dias_sin_visita!=null) partes.push(d.dias_sin_visita+(d.dias_sin_visita===1?' día':' días')+' sin venir');
+  if(d.fecha_limite) partes.push('completa hasta el '+String(d.fecha_limite).split('-').reverse().join('/'));
+  return '<span style="font-size:16px;cursor:default" title="'+escAttr(partes.join(' · '))+'" aria-label="'+escAttr(k.texto)+'">'+k.emoji+'</span>';
+}
 function clientesOnSearchInput(val){
   clearTimeout(_clientesSearchDebounceTimer);
   _clientesSearchDebounceTimer=setTimeout(function(){
@@ -11046,7 +11116,8 @@ var CLIENTES_SORT_COLUMNS={
   ultima_visita: function(c){return c.ultima_visita||'';},
   dias_desde_ultima:   function(c){return c.dias_desde_ultima==null?Infinity:c.dias_desde_ultima;},
   riesgo_fuga:   function(c){return c.riesgo_fuga?1:0;},
-  gasto_total:   function(c){return c.gasto_total||0;}
+  gasto_total:   function(c){return c.gasto_total||0;},
+  club:          function(c){ if(!c.socio) return 9; var k=c.club&&CLIENTES_CLUB_ESTADOS[c.club.estado]; return k?k.orden:4; }
 };
 function clientesSortClick(col){
   if(_clientesColSort===col){
@@ -11073,7 +11144,7 @@ function renderClientesSorted(){
       return 0;
     });
   }
-  _clientesSortedList=sorted.filter(clientesMatchesSearch);
+  _clientesSortedList=sorted.filter(clientesMatchesSearch).filter(clientesMatchesSocio);
   renderClientesPage();
 }
 function renderClientesPage(){
@@ -11295,7 +11366,7 @@ function renderClientesTable(list){
   if(!list.length){
     var emptyMsg=_clientesSearchText
       ? 'No se encontraron clientes con ese nombre o teléfono.'
-      : 'Sin clientes para este filtro.';
+      : _clientesSocioSel==='socios' ? 'No hay socios para este filtro.' : 'Sin clientes para este filtro.';
     content.innerHTML='<div class="empty"><div class="empty-ico">👤</div><div>'+emptyMsg+'</div></div>';
     return;
   }
@@ -11303,7 +11374,7 @@ function renderClientesTable(list){
     return '<th style="cursor:pointer;user-select:none'+(alignRight?';text-align:right':'')+'" onclick="clientesSortClick(\''+escJsAttr(col)+'\')" title="Ordenar por '+escHtml(label)+'">'+escHtml(label)+clientesSortIndicator(col)+'</th>';
   };
   var h='<table class="rt"><thead><tr>'
-    +sortTh('nombre','Nombre')+sortTh('telefono','Teléfono')+sortTh('confianza_identidad','Confianza')+sortTh('ultimo_barbero','Último barbero')
+    +sortTh('nombre','Nombre')+sortTh('club','Club')+sortTh('telefono','Teléfono')+sortTh('confianza_identidad','Confianza')+sortTh('ultimo_barbero','Último barbero')
     +sortTh('total_visitas','Visitas',true)+sortTh('ultima_visita','Última visita')+sortTh('dias_desde_ultima','Días sin volver',true)
     +sortTh('riesgo_fuga','Riesgo fuga')+sortTh('gasto_total','Gasto total',true)+'<th>Acciones</th>'
     +'</tr></thead><tbody>';
@@ -11314,6 +11385,7 @@ function renderClientesTable(list){
       : escAttr(c.nombre);
     h+='<tr>'
       +'<td style="font-weight:500">'+nombreCell+(c.socio?' <span class="badge be" title="Socio del club: nombre y teléfono del registro">Socio</span>':'')+'</td>'
+      +'<td style="text-align:center">'+clientesClubCelda(c)+'</td>'
       +'<td style="font-family:var(--mono);color:var(--text2)">'+(c.telefono?escAttr(c.telefono):'<span style="color:var(--text3)">sin teléfono</span>')+'</td>'
       +'<td>'+clientesConfianzaBadge(c.confianza_identidad)+'</td>'
       +'<td>'+escAttr(clientesBarberoNombre(c.ultimo_barbero))+'</td>'
