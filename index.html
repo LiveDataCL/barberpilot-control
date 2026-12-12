@@ -1276,6 +1276,18 @@
                 <label>WhatsApp del local (solo números, con código de país, ej. 569…) <input class="fid-in" id="fidCfgWsp" type="tel" inputmode="numeric" placeholder="569…"></label>
                 <label class="fid-check"><input type="checkbox" id="fidCfgBurbuja"> Burbuja de WhatsApp en la tarjeta (para agendar o consultar)</label>
                 <label class="fid-check"><input type="checkbox" id="fidCfgApp"> Ofrecer instalar la tarjeta en el teléfono, con lector del QR</label>
+                <div class="fid-h" style="margin-top:12px;font-size:13px">Avisos en la tarjeta</div>
+                <label class="fid-check"><input type="checkbox" id="fidCfgAvisos"> Enviar avisos al teléfono de los socios que los acepten en su tarjeta</label>
+                <div class="fid-muted" style="font-size:12px">Necesita “Ofrecer instalar la tarjeta”. Máximo un aviso al día por socio. Día 1 = primer sello. El aviso de segunda oportunidad sale solo con el segundo escalón activado. Conviene que el abogado revise los textos antes de encenderlo.</div>
+                <div class="fid-grid2">
+                  <label>Primer recordatorio, día <input class="fid-in" id="fidCfgPushD1" type="number" min="1" max="365" step="1"></label>
+                  <label>Segundo recordatorio, día <input class="fid-in" id="fidCfgPushD2" type="number" min="1" max="365" step="1"></label>
+                  <label>Aviso final, días antes del plazo <input class="fid-in" id="fidCfgPushAntes" type="number" min="0" max="60" step="1"></label>
+                  <label>No recordar si vino hace menos de (días) <input class="fid-in" id="fidCfgPushOmitir" type="number" min="0" max="60" step="1"></label>
+                  <label>Enviar desde las (hora) <input class="fid-in" id="fidCfgPushDesde" type="number" min="0" max="23" step="1"></label>
+                  <label>Enviar hasta las (hora) <input class="fid-in" id="fidCfgPushHasta" type="number" min="1" max="24" step="1"></label>
+                </div>
+                <div class="fid-muted" style="font-size:12px" id="fidAvisosResumen"></div>
                 <div class="fid-h" style="margin-top:12px;font-size:13px">Código QR</div>
                 <label class="fid-check"><input type="checkbox" id="fidCfgQrFijo"> Usar un código QR fijo (se puede imprimir y publicar)</label>
                 <div class="fid-muted" style="font-size:12px">Hay dos códigos fijos: el <b>del local</b> (pantalla y mostrador) registra la llegada; el <b>de campaña</b> (Instagram, afiches) solo inscribe y abre la tarjeta, y esos registros salen como “remotos” en Presencias de hoy, sin pasar al cobro. Apagado vuelve al código que cambia cada pocos segundos.</div>
@@ -2933,6 +2945,8 @@ function fidFilaHtml(f){
   if(f.estado_envio==='pendiente') accion='<button class="fid-btn" onclick="fidRecordar('+Number(f.member_id)+',\''+f.tipo+'\','+Number(f.ref_id)+')">Enviar por WhatsApp</button>';
   else if(f.estado_envio==='enviado') accion='<span class="fid-ok">Abierto en WhatsApp</span>';
   else accion='<span class="fid-muted">Sin permiso de WhatsApp</span>';
+  // The member already got this notice on their phone (card notices): WhatsApp is still possible, the staff decides.
+  if(f.avisado_app) accion='<span class="fid-ok">Avisado en la app</span>'+accion;
   return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(f.nombre||'')+'</b><div class="fid-muted">'+tipo+' · vence '+fidFecha(f.vence)+' (en '+Number(f.dias)+' días)</div></div><div class="fid-row-act">'+accion+'</div></div>';
 }
 function fidMensajeError(e){
@@ -3083,6 +3097,22 @@ function fidQrRenovar(cual){
 }
 
 // ── Configuracion (solo admin) ─────────────────────────────────────────────
+var FID_PUSH_CAMPOS=[['fidCfgPushD1','push_dia_1',30],['fidCfgPushD2','push_dia_2',60],['fidCfgPushAntes','push_antes_dias',7],['fidCfgPushOmitir','push_omitir_dias',10],['fidCfgPushDesde','push_hora_desde',10],['fidCfgPushHasta','push_hora_hasta',20]];
+// Counts only: how many members accepted the notices and how many went out in the last 7 days. Never a phone or a device.
+function fidAvisosResumen(){
+  var el=document.getElementById('fidAvisosResumen');
+  if(!el) return;
+  fetch(fidApi()+'avisos',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ el.textContent=''; return; }
+      if(!j.claves_configuradas){ el.textContent='El servidor aún no tiene las claves de avisos: los avisos no se envían hasta que se agreguen en Railway.'; return; }
+      var e=j.enviados_7d||{}, total=0;
+      Object.keys(e).forEach(function(k){ total+=Number(e[k])||0; });
+      el.textContent=(j.activo?'Encendido':'Apagado')+' · '+Number(j.socios_con_avisos)+' socios con avisos · '+total+' avisos enviados en 7 días';
+    })
+    .catch(function(){ el.textContent=''; });
+}
 function fidCfgMsg(t){ var el=document.getElementById('fidCfgMsg'); if(el) el.textContent=t; }
 function fidCargarConfig(){
   if(_panelRole!=='admin') return;
@@ -3100,6 +3130,10 @@ function fidCargarConfig(){
       document.getElementById('fidCfgWsp').value=c.agenda_whatsapp||'';
       document.getElementById('fidCfgBurbuja').checked=c.club_whatsapp_burbuja===true;
       document.getElementById('fidCfgApp').checked=c.club_app_instalable===true;
+      // Notices on the card: absent on the server = off and the defaults (days 30 and 60, 7 days before, 10 days, 10 to 20 h).
+      document.getElementById('fidCfgAvisos').checked=c.club_avisos_push===true;
+      FID_PUSH_CAMPOS.forEach(function(x){ document.getElementById(x[0]).value=c[x[1]]!=null?c[x[1]]:x[2]; });
+      fidAvisosResumen();
       document.getElementById('fidCfgVerif').checked=c.club_verificacion===true;
       document.getElementById('fidCfgQrFijo').checked=c.qr_fijo===true;
       fidQrFijoPintar(c);
@@ -3134,6 +3168,12 @@ function fidCfgCambios(){
   if(wsp!==String(c.agenda_whatsapp||'')) out.agenda_whatsapp=wsp;
   if(bur!==(c.club_whatsapp_burbuja===true)) out.club_whatsapp_burbuja=bur;
   if(appi!==(c.club_app_instalable===true)) out.club_app_instalable=appi;
+  var avi=document.getElementById('fidCfgAvisos').checked;
+  if(avi!==(c.club_avisos_push===true)) out.club_avisos_push=avi;
+  FID_PUSH_CAMPOS.forEach(function(x){
+    var v=Number(document.getElementById(x[0]).value);
+    if(v!==(c[x[1]]!=null?Number(c[x[1]]):x[2])) out[x[1]]=v;
+  });
   var ver=document.getElementById('fidCfgVerif').checked, vent=document.getElementById('fidCfgVerifEnt').checked;
   var vnum=String(document.getElementById('fidCfgVerifNum').value||'').replace(/\D/g,'');
   if(ver!==(c.club_verificacion===true)) out.club_verificacion=ver;
@@ -3153,6 +3193,7 @@ function fidGuardarConfig(confirmar){
   var cambios=fidCfgCambios();
   if(!Object.keys(cambios).length){ fidCfgMsg('No hay cambios que guardar.'); return; }
   if(document.getElementById('fidCfgBurbuja').checked && !String(document.getElementById('fidCfgWsp').value||'').replace(/\D/g,'')){ fidCfgMsg('Para mostrar la burbuja falta el WhatsApp del local.'); return; }
+  if(document.getElementById('fidCfgAvisos').checked && !document.getElementById('fidCfgApp').checked){ fidCfgMsg('Los avisos necesitan “Ofrecer instalar la tarjeta”.'); return; }
   fetch(fidApi()+'config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({cambios:cambios,confirmar:!!confirmar})})
     .then(function(r){ return r.json(); })
     .then(function(j){
@@ -3160,6 +3201,7 @@ function fidGuardarConfig(confirmar){
         _fidConfigPrevia=j.config;
         _fidUltimoAnterior=j.anterior;
         fidQrFijoPintar(j.config);
+        fidAvisosResumen();
         document.getElementById('fidCfgUndoBtn').style.display='';
         fidCfgMsg('Guardado. Antes: '+JSON.stringify(j.anterior));
         return;
@@ -3171,13 +3213,15 @@ function fidGuardarConfig(confirmar){
         var lineas=porConfirmar.map(function(e){
           if(e.campo==='club_verificacion') return 'Se pide un código por WhatsApp antes de abrir una tarjeta: cada socio lo confirma una vez en su teléfono (también quienes ya la tenían abierta). El encargado debe enviar los códigos desde “Códigos por enviar”.';
           if(e.campo==='qr_fijo') return 'Se usa un código QR fijo: el código que cambia deja de servir y hay que mostrar o imprimir el código fijo del local. Si una copia del código se filtra, usa “Cambiar código”.';
+          if(e.campo==='club_avisos_push') return 'Se ofrece a los socios recibir avisos en el teléfono: días 30 y 60 del ciclo, los últimos días antes del plazo, la segunda oportunidad y el descuento por vencer. Máximo uno al día.';
           if(e.campo==='tier2_enabled') return 'Se activa el segundo escalón: quien complete la tarjeta después del plazo normal recibe el descuento menor. Cambia las reglas que ven los clientes.';
           return (nombres[e.campo]||e.campo)+' pasaría de '+e.anterior+'% a '+e.nuevo+'%.';
         });
         if(confirm(lineas.join('\n')+'\n¿Confirmas el cambio?')) fidGuardarConfig(true);
         return;
       }
-      fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||(j.error||'No se guardó.'));
+      var textos={requiere_app_instalable:'Los avisos necesitan “Ofrecer instalar la tarjeta”.',debe_ser_mayor_que_push_dia_1:'El segundo recordatorio debe ir después del primero.',debe_ser_mayor_que_push_hora_desde:'La hora “hasta” debe ser mayor que la hora “desde”.'};
+      fidCfgMsg((j.errores||[]).map(function(e){ return textos[e.error]||(e.campo+': '+e.error); }).join(' · ')||(j.error||'No se guardó.'));
     })
     .catch(function(){ fidCfgMsg('Error de red: no se guardó.'); });
 }
