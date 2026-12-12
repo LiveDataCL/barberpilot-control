@@ -1228,186 +1228,250 @@
     </div>
 
     <div class="pane" id="pStaff">
-      <div class="s1-24">
+      <div class="s1-24 adm-wrap">
+        <!-- Atajos a cada sección (solo presentación: lleva la vista a la sección) -->
+        <nav class="adm-nav" aria-label="Secciones de Administración">
+          <button type="button" data-ir="fidConfigCard" onclick="admIr('fidConfigCard')">Fidelidad</button>
+          <button type="button" data-ir="admSecPersonal" onclick="admIr('admSecPersonal')">Personal</button>
+          <button type="button" data-ir="staffOrden" onclick="admIr('staffOrden')">Orden</button>
+          <button type="button" data-ir="admSecPeriodos" onclick="admIr('admSecPeriodos')">Períodos</button>
+          <button type="button" data-ir="admSecServ" onclick="admIr('admSecServ')">Servicios</button>
+          <button type="button" data-ir="admSecMeta" onclick="admIr('admSecMeta')">Meta mensual</button>
+          <button type="button" data-ir="admSecCom" onclick="admIr('admSecCom')">Comisiones</button>
+          <button type="button" data-ir="admSecProds" onclick="admIr('admSecProds')">Productos</button>
+          <button type="button" data-ir="admSecAmen" onclick="admIr('admSecAmen')">Amenities</button>
+          <button type="button" data-ir="admSecPron" onclick="admIr('admSecPron')">Pronunciación</button>
+          <button type="button" data-ir="staffTokenSection" onclick="admIr('staffTokenSection')">Token</button>
+        </nav>
+        <div class="adm-body">
 
-        <!-- Fidelidad: configuracion (solo admin; el servidor tambien lo exige) -->
-        <div class="fid-card fid-cfg" id="fidConfigCard" style="display:none;margin-bottom:14px">
-          <div class="fid-h">Fidelidad · configuración <span class="fid-muted">(solo administración)</span></div>
-          <label class="fid-check"><input type="checkbox" id="fidCfgLoy"> Fidelidad activa (sellos en cada venta)</label>
-          <label class="fid-check"><input type="checkbox" id="fidCfgRem"> Recordatorios por WhatsApp</label>
-          <div class="fid-grid2">
-            <label>Sellos para premio <input class="fid-in" id="fidCfgSellos" type="number" min="2" max="12" step="1"></label>
-            <label>Descuento del premio (%) <input class="fid-in" id="fidCfgDesc" type="number" min="1" max="100" step="1"></label>
-          </div>
-          <label>Dirección del club (https) <input class="fid-in" id="fidCfgUrl" type="url" placeholder="https://…"></label>
-          <div class="fid-h" style="margin-top:12px;font-size:13px">Segundo escalón</div>
-          <label class="fid-check"><input type="checkbox" id="fidCfgT2"> Premio menor si completa la tarjeta después del plazo normal</label>
-          <div class="fid-grid2">
-            <label>Plazo del segundo escalón (días desde el primer sello) <input class="fid-in" id="fidCfgT2Dias" type="number" min="8" max="365" step="1"></label>
-            <label>Descuento del segundo escalón (%) <input class="fid-in" id="fidCfgT2Desc" type="number" min="1" max="100" step="1"></label>
-          </div>
-          <div class="fid-muted" style="font-size:12px;margin-top:6px">La tarjeta motiva a completar en el plazo normal. El descuento menor se muestra solo a quien va atrasado: desde el día del ciclo que indiques según los sellos que lleva (día 1 = primer sello). Solo cambia lo que dice la tarjeta: si completa en el plazo normal, recibe el descuento completo.</div>
-          <div class="fid-grid2">
-            <label>Con 1 sello, mostrar desde el día <input class="fid-in" id="fidCfgT2Aviso1" type="number" min="1" max="365" step="1"></label>
-            <label>Con 2 sellos, mostrar desde el día <input class="fid-in" id="fidCfgT2Aviso2" type="number" min="1" max="365" step="1"></label>
-            <label>Con 3 sellos, mostrar desde el día <input class="fid-in" id="fidCfgT2Aviso3" type="number" min="1" max="365" step="1"></label>
-          </div>
-          <div class="fid-muted" style="font-size:12px">Cambia las reglas del club que ven los clientes: conviene que el abogado revise el texto antes de activarlo. Se aplica solo a tarjetas vigentes el día que se activa.</div>
-          <div class="fid-h" style="margin-top:12px;font-size:13px">Estado de socios en Clientes</div>
-          <div class="fid-grid2">
-            <label>🟡 Tibio desde (días sin venir) <input class="fid-in" id="fidCfgTibio" type="number" min="1" max="365" step="1"></label>
-            <label>🧊 Frío desde más de (días sin venir) <input class="fid-in" id="fidCfgFrio" type="number" min="2" max="366" step="1"></label>
-          </div>
-          <div class="fid-h" style="margin-top:12px;font-size:13px">Tarjeta del cliente</div>
-          <label>WhatsApp del local (solo números, con código de país, ej. 569…) <input class="fid-in" id="fidCfgWsp" type="tel" inputmode="numeric" placeholder="569…"></label>
-          <label class="fid-check"><input type="checkbox" id="fidCfgBurbuja"> Burbuja de WhatsApp en la tarjeta (para agendar o consultar)</label>
-          <label class="fid-check"><input type="checkbox" id="fidCfgApp"> Ofrecer instalar la tarjeta en el teléfono, con lector del QR</label>
-          <div class="fid-h" style="margin-top:12px;font-size:13px">Confirmar el número del cliente</div>
-          <label class="fid-check"><input type="checkbox" id="fidCfgVerif"> Pedir un código por WhatsApp antes de abrir una tarjeta (una vez por teléfono)</label>
-          <div class="fid-muted" style="font-size:12px">Así nadie abre la tarjeta de otro escribiendo su número. El código lo envía el encargado desde el WhatsApp del local, en “Códigos por enviar”.</div>
-          <label class="fid-check"><input type="checkbox" id="fidCfgVerifEnt"> Además, confirmar solo cuando el cliente escribe al número conectado a WhatsApp (automático)</label>
-          <label>Número conectado a la API de WhatsApp (solo números, ej. 569…) <input class="fid-in" id="fidCfgVerifNum" type="tel" inputmode="numeric" placeholder="569…"></label>
-          <div class="fid-act">
-            <button class="fid-btn" onclick="fidGuardarConfig(false)">Guardar</button>
-            <button class="fid-btn ghost" id="fidCfgUndoBtn" onclick="fidDeshacerConfig()" style="display:none">Deshacer último cambio</button>
-          </div>
-          <div id="fidCfgMsg" class="fid-muted" style="margin-top:8px"></div>
-        </div>
-        <!-- Admin token -->
-        <div class="staff-token-box" id="staffTokenSection">
-          <div class="s1-25">Token de administrador</div>
-          <div class="s1-26">Necesario para gestionar barberos. Cópialo de Railway Variables (<code>DASHBOARD_READ_TOKEN</code>).</div>
-          <div class="staff-token-row">
-            <input class="s1-27" id="staffTokenInput" type="password" placeholder="Pega el token aquí">
-            <button class="s1-28" onclick="staffSetToken()">Guardar</button>
-          </div>
-          <div id="staffTokenStatus" style="margin-top:6px;font-size:11px;color:var(--text3)">Sin token — gestión de barberos deshabilitada</div>
-        </div>
-
-        <!-- Pronunciación de nombres: solo la voz de los llamados -->
-        <div class="s1-29" style="margin-bottom:18px">
-          <div class="staff-section-hdr"><span>Pronunciación de nombres (solo la voz de los llamados)</span></div>
-          <div class="staff-note" style="margin:-4px 0 8px">Cómo debe sonar un nombre en la voz. No cambia cómo se escribe en pantalla.</div>
-          <div id="pronLista"></div>
-          <div id="pronForm" style="display:none;margin-top:10px;flex-wrap:wrap;gap:8px">
-            <input id="pronEscrito" type="text" placeholder="Nombre escrito (ej. Steven)" style="padding:6px 8px;font-size:13px">
-            <input id="pronSuena" type="text" placeholder="Cómo debe sonar (ej. Estíven)" style="padding:6px 8px;font-size:13px">
-            <button onclick="guardarPron()">Guardar</button>
-          </div>
-          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-            <input id="pronPrueba" type="text" placeholder="Frase de prueba (ej. Steven te está esperando.)" style="padding:6px 8px;font-size:13px;min-width:260px">
-            <button onclick="escucharPronPrueba()">▶ Escuchar</button>
-          </div>
-        </div>
-        <!-- Personal (from API) -->
-        <div class="s1-29">
-          <div class="staff-section-hdr">
-            <span>Personal <span class="staff-saved" id="staffSaved">✓ Guardado</span></span>
-            <button class="staff-add-btn s1-30" onclick="staffRefreshFromAPI()">↺ Actualizar</button>
-          </div>
-          <div id="staffBB"></div>
-          <div class="s1-31" id="staffOrden"></div>
-
-          <!-- Agregar barbero -->
-          <div class="staff-add-card" id="staffAddCard" style="display:none">
-            <div class="s1-32">Nuevo barbero</div>
-            <div class="staff-add-grid">
-              <div>
-                <div class="s1-33">Nombre</div>
-                <input id="newBarberName" type="text" placeholder="Ej: Carlos" class="staff-input">
+          <!-- Fidelidad: configuracion (solo admin; el servidor tambien lo exige) -->
+          <div class="fid-card fid-cfg adm-fid" id="fidConfigCard" style="display:none;margin-bottom:14px">
+            <div class="fid-h">Fidelidad · configuración <span class="fid-muted">(solo administración)</span></div>
+            <div class="adm-fid-cols">
+              <div class="adm-fid-col">
+                <label class="fid-check"><input type="checkbox" id="fidCfgLoy"> Fidelidad activa (sellos en cada venta)</label>
+                <label class="fid-check"><input type="checkbox" id="fidCfgRem"> Recordatorios por WhatsApp</label>
+                <div class="fid-grid2">
+                  <label>Sellos para premio <input class="fid-in" id="fidCfgSellos" type="number" min="2" max="12" step="1"></label>
+                  <label>Descuento del premio (%) <input class="fid-in" id="fidCfgDesc" type="number" min="1" max="100" step="1"></label>
+                </div>
+                <label>Dirección del club (https) <input class="fid-in" id="fidCfgUrl" type="url" placeholder="https://…"></label>
+                <div class="fid-h" style="margin-top:12px;font-size:13px">Estado de socios en Clientes</div>
+                <div class="fid-grid2">
+                  <label>🟡 Tibio desde (días sin venir) <input class="fid-in" id="fidCfgTibio" type="number" min="1" max="365" step="1"></label>
+                  <label>🧊 Frío desde más de (días sin venir) <input class="fid-in" id="fidCfgFrio" type="number" min="2" max="366" step="1"></label>
+                </div>
               </div>
-              <div>
-                <div class="s1-33">ID (bid) <span class="s1-34">único, sin espacios</span></div>
-                <input id="newBarberBid" type="text" placeholder="Ej: b5" class="staff-input s1-35">
+              <div class="adm-fid-col">
+                <div class="fid-h" style="margin-top:12px;font-size:13px">Segundo escalón</div>
+                <label class="fid-check"><input type="checkbox" id="fidCfgT2"> Premio menor si completa la tarjeta después del plazo normal</label>
+                <div class="fid-grid2">
+                  <label>Plazo del segundo escalón (días desde el primer sello) <input class="fid-in" id="fidCfgT2Dias" type="number" min="8" max="365" step="1"></label>
+                  <label>Descuento del segundo escalón (%) <input class="fid-in" id="fidCfgT2Desc" type="number" min="1" max="100" step="1"></label>
+                </div>
+                <div class="fid-muted" style="font-size:12px;margin-top:6px">La tarjeta motiva a completar en el plazo normal. El descuento menor se muestra solo a quien va atrasado: desde el día del ciclo que indiques según los sellos que lleva (día 1 = primer sello). Solo cambia lo que dice la tarjeta: si completa en el plazo normal, recibe el descuento completo.</div>
+                <div class="fid-grid2">
+                  <label>Con 1 sello, mostrar desde el día <input class="fid-in" id="fidCfgT2Aviso1" type="number" min="1" max="365" step="1"></label>
+                  <label>Con 2 sellos, mostrar desde el día <input class="fid-in" id="fidCfgT2Aviso2" type="number" min="1" max="365" step="1"></label>
+                  <label>Con 3 sellos, mostrar desde el día <input class="fid-in" id="fidCfgT2Aviso3" type="number" min="1" max="365" step="1"></label>
+                </div>
+                <div class="fid-muted" style="font-size:12px">Cambia las reglas del club que ven los clientes: conviene que el abogado revise el texto antes de activarlo. Se aplica solo a tarjetas vigentes el día que se activa.</div>
               </div>
-              <div>
-                <div class="s1-33">PIN (4-6 dígitos)</div>
-                <input id="newBarberPin" type="password" placeholder="••••" class="staff-input" inputmode="numeric" maxlength="6">
-              </div>
-              <div>
-                <div class="s1-33">Rol</div>
-                <select id="newBarberRole" class="staff-input">
-                  <option value="barber">Barbero</option>
-                  <option value="owner">Dueño</option>
-                </select>
+              <div class="adm-fid-col">
+                <div class="fid-h" style="margin-top:12px;font-size:13px">Tarjeta del cliente</div>
+                <label>WhatsApp del local (solo números, con código de país, ej. 569…) <input class="fid-in" id="fidCfgWsp" type="tel" inputmode="numeric" placeholder="569…"></label>
+                <label class="fid-check"><input type="checkbox" id="fidCfgBurbuja"> Burbuja de WhatsApp en la tarjeta (para agendar o consultar)</label>
+                <label class="fid-check"><input type="checkbox" id="fidCfgApp"> Ofrecer instalar la tarjeta en el teléfono, con lector del QR</label>
+                <div class="fid-h" style="margin-top:12px;font-size:13px">Confirmar el número del cliente</div>
+                <label class="fid-check"><input type="checkbox" id="fidCfgVerif"> Pedir un código por WhatsApp antes de abrir una tarjeta (una vez por teléfono)</label>
+                <div class="fid-muted" style="font-size:12px">Así nadie abre la tarjeta de otro escribiendo su número. El código lo envía el encargado desde el WhatsApp del local, en “Códigos por enviar”.</div>
+                <label class="fid-check"><input type="checkbox" id="fidCfgVerifEnt"> Además, confirmar solo cuando el cliente escribe al número conectado a WhatsApp (automático)</label>
+                <label>Número conectado a la API de WhatsApp (solo números, ej. 569…) <input class="fid-in" id="fidCfgVerifNum" type="tel" inputmode="numeric" placeholder="569…"></label>
               </div>
             </div>
-            <div style="display:flex;gap:8px">
-              <button onclick="staffSubmitNewBarber()" class="staff-add-btn s1-36">✓ Crear barbero</button>
-              <button class="s1-37" onclick="staffHideAddCard()">Cancelar</button>
+            <div class="fid-act">
+              <button class="fid-btn" onclick="fidGuardarConfig(false)">Guardar</button>
+              <button class="fid-btn ghost" id="fidCfgUndoBtn" onclick="fidDeshacerConfig()" style="display:none">Deshacer último cambio</button>
+            </div>
+            <div id="fidCfgMsg" class="fid-muted" style="margin-top:8px"></div>
+          </div>
+
+          <!-- Dos columnas en pantallas anchas (una sola en pantallas angostas): equipo y servicios / dinero, productos y ajustes -->
+          <div class="adm-cols">
+            <div class="adm-col">
+            <!-- Personal (from API) -->
+            <div class="s1-29" id="admSecPersonal">
+              <div class="staff-section-hdr">
+                <span>Personal <span class="staff-saved" id="staffSaved">✓ Guardado</span></span>
+                <button class="staff-add-btn s1-30" onclick="staffRefreshFromAPI()">↺ Actualizar</button>
+              </div>
+              <div id="staffBB"></div>
+              <button type="button" class="staff-add-btn adm-inact-btn" id="admInactBtn" onclick="admToggleInactivos()" aria-expanded="false" style="display:none">Mostrar barberos inactivos</button>
+              <div class="s1-31" id="staffOrden"></div>
+
+              <!-- Agregar barbero -->
+              <div class="staff-add-card" id="staffAddCard" style="display:none">
+                <div class="s1-32">Nuevo barbero</div>
+                <div class="staff-add-grid">
+                  <div>
+                    <div class="s1-33">Nombre</div>
+                    <input id="newBarberName" type="text" placeholder="Ej: Carlos" class="staff-input">
+                  </div>
+                  <div>
+                    <div class="s1-33">ID (bid) <span class="s1-34">único, sin espacios</span></div>
+                    <input id="newBarberBid" type="text" placeholder="Ej: b5" class="staff-input s1-35">
+                  </div>
+                  <div>
+                    <div class="s1-33">PIN (4-6 dígitos)</div>
+                    <input id="newBarberPin" type="password" placeholder="••••" class="staff-input" inputmode="numeric" maxlength="6">
+                  </div>
+                  <div>
+                    <div class="s1-33">Rol</div>
+                    <select id="newBarberRole" class="staff-input">
+                      <option value="barber">Barbero</option>
+                      <option value="owner">Dueño</option>
+                    </select>
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px">
+                  <button onclick="staffSubmitNewBarber()" class="staff-add-btn s1-36">✓ Crear barbero</button>
+                  <button class="s1-37" onclick="staffHideAddCard()">Cancelar</button>
+                </div>
+              </div>
+              <button onclick="staffShowAddCard()" id="staffShowAddBtn" class="staff-add-btn" style="margin-top:10px;width:100%;padding:10px;font-size:12px;background:var(--surface2)">+ Agregar barbero</button>
+            </div>
+
+            <!-- Períodos de trabajo (solo lectura) -->
+            <div class="s1-29" id="admSecPeriodos">
+              <div class="staff-section-hdr">
+                <span>Períodos de trabajo</span>
+                <span class="staff-note">Activo desde / hasta · solo lectura</span>
+              </div>
+              <div id="staffPeriodos"><div class="staff-note">Cargando…</div></div>
+            </div>
+
+            <!-- Servicios -->
+            <div class="s1-29" id="admSecServ">
+              <div class="staff-section-hdr">
+                <span>Servicios</span>
+                <button class="staff-add-btn" id="staffAddSvcBtn" onclick="staffMostrarFormSvc()">+ Agregar</button>
+              </div>
+              <div id="staffSS"></div>
+            </div>
+            </div>
+            <div class="adm-col">
+            <!-- Meta mensual del local -->
+            <div class="s1-29" id="admSecMeta">
+              <div class="staff-section-hdr">
+                <span>Meta mensual del local</span>
+                <span class="staff-note">Facturación de servicios · ajuste con motivo</span>
+              </div>
+              <div id="staffMeta"><div class="staff-note">Cargando…</div></div>
+            </div>
+
+            <!-- Comisiones -->
+            <div class="s1-29" id="admSecCom">
+              <div class="staff-section-hdr">
+                <span>Comisiones</span>
+                <span class="staff-note">% que recibe el barbero por método de pago</span>
+              </div>
+              <div id="staffCOM"><div class="staff-note">Cargando…</div></div>
+            </div>
+
+            <!-- Productos -->
+            <div class="s1-29" id="admSecProds">
+              <div class="staff-section-hdr">
+                <span>Productos</span>
+                <span class="staff-note">Vendidos en el checkout (Venta de Producto)</span>
+              </div>
+              <div id="staffProds"></div>
+              <div style="display:flex;gap:8px;margin-top:10px">
+                <input id="newProductoNombre" type="text" placeholder="Ej: Cera extra fuerte" class="staff-input s1-38">
+                <input id="newProductoPrecio" type="number" min="0" step="500" placeholder="Precio" class="staff-input s1-39">
+                <button onclick="staffAddProd()" class="staff-add-btn s1-40">+ Agregar</button>
+              </div>
+            </div>
+
+            <!-- Amenities (bebidas de cortesía) -->
+            <div class="s1-29" id="admSecAmen">
+              <div class="staff-section-hdr">
+                <span>Amenities</span>
+                <span class="staff-note">Bebidas ofrecidas en el check-in</span>
+              </div>
+              <div id="staffBebidas"></div>
+              <div style="display:flex;gap:8px;margin-top:10px">
+                <input id="newBebidaInput" type="text" placeholder="Ej: Té helado" class="staff-input s1-41" onkeydown="if(event.key==='Enter'){event.preventDefault();staffAddBebida();}">
+                <button onclick="staffAddBebida()" class="staff-add-btn s1-40">+ Agregar</button>
+              </div>
+            </div>
+
+            <!-- Pronunciación de nombres: solo la voz de los llamados -->
+            <div class="s1-29" id="admSecPron" style="margin-bottom:18px">
+              <div class="staff-section-hdr"><span>Pronunciación de nombres (solo la voz de los llamados)</span></div>
+              <div class="staff-note" style="margin:-4px 0 8px">Cómo debe sonar un nombre en la voz. No cambia cómo se escribe en pantalla.</div>
+              <div id="pronLista"></div>
+              <div id="pronForm" style="display:none;margin-top:10px;flex-wrap:wrap;gap:8px">
+                <input id="pronEscrito" type="text" placeholder="Nombre escrito (ej. Steven)" style="padding:6px 8px;font-size:13px">
+                <input id="pronSuena" type="text" placeholder="Cómo debe sonar (ej. Estíven)" style="padding:6px 8px;font-size:13px">
+                <button onclick="guardarPron()">Guardar</button>
+              </div>
+              <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+                <input id="pronPrueba" type="text" placeholder="Frase de prueba (ej. Steven te está esperando.)" style="padding:6px 8px;font-size:13px;min-width:260px">
+                <button onclick="escucharPronPrueba()">▶ Escuchar</button>
+              </div>
+            </div>
+
+            <!-- Admin token -->
+            <div class="staff-token-box" id="staffTokenSection">
+              <div class="s1-25">Token de administrador</div>
+              <div class="s1-26">Necesario para gestionar barberos. Cópialo de Railway Variables (<code>DASHBOARD_READ_TOKEN</code>).</div>
+              <div class="staff-token-row">
+                <input class="s1-27" id="staffTokenInput" type="password" placeholder="Pega el token aquí">
+                <button class="s1-28" onclick="staffSetToken()">Guardar</button>
+              </div>
+              <div id="staffTokenStatus" style="margin-top:6px;font-size:11px;color:var(--text3)">Sin token — gestión de barberos deshabilitada</div>
+            </div>
             </div>
           </div>
-          <button onclick="staffShowAddCard()" id="staffShowAddBtn" class="staff-add-btn" style="margin-top:10px;width:100%;padding:10px;font-size:12px;background:var(--surface2)">+ Agregar barbero</button>
-        </div>
 
-        <!-- Períodos de trabajo (solo lectura) -->
-        <div class="s1-29">
-          <div class="staff-section-hdr">
-            <span>Períodos de trabajo</span>
-            <span class="staff-note">Activo desde / hasta · solo lectura</span>
+          <div class="s1-42">
+            <button class="staff-reset-btn" onclick="staffReset()">↩ Restaurar valores por defecto</button>
           </div>
-          <div id="staffPeriodos"><div class="staff-note">Cargando…</div></div>
-        </div>
-
-        <!-- Meta mensual del local -->
-        <div class="s1-29">
-          <div class="staff-section-hdr">
-            <span>Meta mensual del local</span>
-            <span class="staff-note">Facturación de servicios · ajuste con motivo</span>
-          </div>
-          <div id="staffMeta"><div class="staff-note">Cargando…</div></div>
-        </div>
-
-        <!-- Comisiones -->
-        <div class="s1-29">
-          <div class="staff-section-hdr">
-            <span>Comisiones</span>
-            <span class="staff-note">% que recibe el barbero por método de pago</span>
-          </div>
-          <div id="staffCOM"><div class="staff-note">Cargando…</div></div>
-        </div>
-
-        <!-- Servicios -->
-        <div class="s1-29">
-          <div class="staff-section-hdr">
-            <span>Servicios</span>
-            <button class="staff-add-btn" id="staffAddSvcBtn" onclick="staffMostrarFormSvc()">+ Agregar</button>
-          </div>
-          <div id="staffSS"></div>
-        </div>
-
-        <!-- Productos -->
-        <div class="s1-29">
-          <div class="staff-section-hdr">
-            <span>Productos</span>
-            <span class="staff-note">Vendidos en el checkout (Venta de Producto)</span>
-          </div>
-          <div id="staffProds"></div>
-          <div style="display:flex;gap:8px;margin-top:10px">
-            <input id="newProductoNombre" type="text" placeholder="Ej: Cera extra fuerte" class="staff-input s1-38">
-            <input id="newProductoPrecio" type="number" min="0" step="500" placeholder="Precio" class="staff-input s1-39">
-            <button onclick="staffAddProd()" class="staff-add-btn s1-40">+ Agregar</button>
-          </div>
-        </div>
-
-        <!-- Amenities (bebidas de cortesía) -->
-        <div class="s1-29">
-          <div class="staff-section-hdr">
-            <span>Amenities</span>
-            <span class="staff-note">Bebidas ofrecidas en el check-in</span>
-          </div>
-          <div id="staffBebidas"></div>
-          <div style="display:flex;gap:8px;margin-top:10px">
-            <input id="newBebidaInput" type="text" placeholder="Ej: Té helado" class="staff-input s1-41" onkeydown="if(event.key==='Enter'){event.preventDefault();staffAddBebida();}">
-            <button onclick="staffAddBebida()" class="staff-add-btn s1-40">+ Agregar</button>
-          </div>
-        </div>
-
-        <div class="s1-42">
-          <button class="staff-reset-btn" onclick="staffReset()">↩ Restaurar valores por defecto</button>
         </div>
       </div>
     </div>
+    <style id="admLayoutCss">
+      /* Administración: layout only (same fields, same behavior). Uses the full width: the Fidelidad settings in up to 3 columns,
+         the other sections in 2 columns on a wide pane, one column on a narrow pane or a phone. Sizes follow the pane's own width
+         (container query), so it also works with the Registrar servicio panel open. */
+      #pStaff .s1-24.adm-wrap{max-width:none}
+      .adm-nav{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 10px;margin-bottom:14px;border-bottom:1px solid var(--border);background:var(--bg)}
+      .adm-nav button{font-family:inherit;font-size:12px;font-weight:600;min-height:32px;padding:4px 12px;border:1px solid var(--border);border-radius:20px;background:var(--surface);color:var(--text);cursor:pointer}
+      .adm-nav button:hover{background:var(--surface2)}
+      #pStaff:has(#fidConfigCard[style*="none"]) .adm-nav [data-ir="fidConfigCard"],
+      #pStaff:has(#staffOrden:empty) .adm-nav [data-ir="staffOrden"]{display:none}
+      @media(min-width:901px){ .adm-nav{position:sticky;top:0;z-index:5} }
+      .adm-body{container-type:inline-size;container-name:adm}
+      #pStaff .adm-body [id^="admSec"],#pStaff #fidConfigCard,#pStaff #staffOrden,#pStaff #staffTokenSection{scroll-margin-top:64px}
+      .adm-fid-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 28px}
+      .adm-fid-col{min-width:0}
+      .adm-fid-col > .fid-h:first-child{margin-top:0 !important}
+      .adm-fid .fid-grid2 label{display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
+      .adm-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 32px;align-items:start}
+      .adm-col{min-width:0}
+      @container adm (min-width:760px){ .adm-fid-cols{grid-template-columns:repeat(2,minmax(0,1fr))} }
+      @container adm (min-width:1000px){
+        .adm-fid-cols{grid-template-columns:repeat(3,minmax(0,1fr))}
+        .adm-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+      }
+      /* inactive barbers are folded away under a button in Personal (they stay in Orden de barberos and Períodos) */
+      #pStaff:not(.adm-ver-inactivos) #staffBB .staff-barber-card.inactive{display:none}
+      #pStaff .adm-inact-btn{width:100%;margin:0 0 4px;padding:8px;background:var(--surface2)}
+      /* Orden de barberos: ▲▼ side by side, so each row takes less height */
+      #staffOrden .staff-row{padding:4px 0}
+      #staffOrden .staff-row > div:first-child{flex-direction:row !important;gap:4px !important}
+    </style>
     <style id="fidCss">
       .fid-wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:4px 0 40px;width:100%}
       .fid-full{grid-column:1 / -1}
@@ -10509,6 +10573,29 @@ function renderStaffBB(){
   }
   var el=document.getElementById('staffBB');if(el)el.innerHTML=h;
 }
+// ── Administración: layout helpers (presentation only) ──
+// admIr: the section shortcuts at the top of Administración bring a section into view. admToggleInactivos: the inactive
+// barbers are folded away in Personal; the button shows how many there are and unfolds them. Nothing is saved or sent.
+function admIr(id){
+  var el=document.getElementById(id); if(!el||!el.offsetParent) return;
+  try{ el.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){ el.scrollIntoView(true); }
+}
+function admContarInactivos(){
+  var btn=document.getElementById('admInactBtn'), bb=document.getElementById('staffBB'), p=document.getElementById('pStaff'); if(!btn||!bb||!p) return;
+  var n=bb.querySelectorAll('.staff-barber-card.inactive').length, abierto=p.classList.contains('adm-ver-inactivos');
+  btn.style.display=n?'':'none';
+  btn.textContent=abierto?('Ocultar barberos inactivos ('+n+')'):('Mostrar barberos inactivos ('+n+')');
+  btn.setAttribute('aria-expanded',String(abierto));
+}
+function admToggleInactivos(){
+  var p=document.getElementById('pStaff'); if(!p) return;
+  p.classList.toggle('adm-ver-inactivos'); admContarInactivos();
+}
+(function(){
+  var bb=document.getElementById('staffBB'); if(!bb) return;
+  admContarInactivos();
+  try{ new MutationObserver(admContarInactivos).observe(bb,{childList:true}); }catch(e){}
+})();
 // ── Administración: Orden de barberos (▲▼, stored on the server) ──
 // Display order only: cobro buttons, Sillas, Sala filters, KPI, KPI dashboard and the App follow it. The "next turn"
 // rotation never uses it. The list is the server's own (every barber, active or not); each move is saved at once.
