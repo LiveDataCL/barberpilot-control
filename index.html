@@ -566,8 +566,6 @@
   .staff-action-btn.deactivate:hover{background:#fee2e2}
   .staff-action-btn.reactivate{border-color:#86efac;color:#16a34a;background:#f0fdf4}
   .staff-action-btn.reactivate:hover{background:#dcfce7}
-  .staff-token-box{background:var(--surface2,#f7f7f7);border:1px solid var(--border);border-radius:var(--rl);padding:14px 16px;margin-bottom:20px;font-size:12px}
-  .staff-token-row{display:flex;gap:8px;margin-top:8px}
   .staff-add-card{border:1.5px dashed var(--border);border-radius:var(--rl);padding:16px;margin-top:8px}
   .staff-add-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
   @media(max-width:480px){.staff-add-grid{grid-template-columns:1fr}}
@@ -608,10 +606,6 @@
   #pHist .s1-22{font-size:15px;font-weight:600;color:var(--text2);margin-bottom:6px}
   #pHist .s1-23{font-size:13px;color:var(--text3)}
   #pStaff .s1-24{max-width:620px;padding-bottom:40px}
-  #pStaff .s1-25{font-weight:600;font-size:12px;margin-bottom:2px}
-  #pStaff .s1-26{color:var(--text3);font-size:12px}
-  #pStaff .s1-27{flex:1;padding:7px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:12px;font-family:var(--mono)}
-  #pStaff .s1-28{padding:7px 14px;font-size:12px;background:var(--text);color:#fff;border:none;border-radius:var(--r);cursor:pointer;font-family:var(--sans);font-weight:600}
   #pStaff .s1-29{margin-bottom:26px}
   #pStaff .s1-30{font-size:11px}
   #pStaff .s1-31{margin-top:14px}
@@ -1241,7 +1235,6 @@
           <button type="button" data-ir="admSecProds" onclick="admIr('admSecProds')">Productos</button>
           <button type="button" data-ir="admSecAmen" onclick="admIr('admSecAmen')">Amenities</button>
           <button type="button" data-ir="admSecPron" onclick="admIr('admSecPron')">Pronunciación</button>
-          <button type="button" data-ir="staffTokenSection" onclick="admIr('staffTokenSection')">Token</button>
         </nav>
         <div class="adm-body">
 
@@ -1428,16 +1421,6 @@
               </div>
             </div>
 
-            <!-- Admin token -->
-            <div class="staff-token-box" id="staffTokenSection">
-              <div class="s1-25">Token de administrador</div>
-              <div class="s1-26">Necesario para gestionar barberos. Cópialo de Railway Variables (<code>DASHBOARD_READ_TOKEN</code>).</div>
-              <div class="staff-token-row">
-                <input class="s1-27" id="staffTokenInput" type="password" placeholder="Pega el token aquí">
-                <button class="s1-28" onclick="staffSetToken()">Guardar</button>
-              </div>
-              <div id="staffTokenStatus" style="margin-top:6px;font-size:11px;color:var(--text3)">Sin token — gestión de barberos deshabilitada</div>
-            </div>
             </div>
           </div>
 
@@ -1459,7 +1442,7 @@
       #pStaff:has(#staffOrden:empty) .adm-nav [data-ir="staffOrden"]{display:none}
       @media(min-width:901px){ .adm-nav{position:sticky;top:0;z-index:5} }
       .adm-body{container-type:inline-size;container-name:adm}
-      #pStaff .adm-body [id^="admSec"],#pStaff #fidConfigCard,#pStaff #staffOrden,#pStaff #staffTokenSection{scroll-margin-top:64px}
+      #pStaff .adm-body [id^="admSec"],#pStaff #fidConfigCard,#pStaff #staffOrden{scroll-margin-top:64px}
       .adm-fid-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:0 28px}
       .adm-fid-col{min-width:0}
       .adm-fid-col > .fid-h:first-child{margin-top:0 !important}
@@ -1477,7 +1460,6 @@
       html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #staffOrden > .staff-section-hdr:first-child{font-size:14px;font-weight:700;margin:0 -16px 12px;padding:11px 16px;background:var(--surface2);border-bottom:1px solid var(--border);border-radius:var(--rl) var(--rl) 0 0;flex-wrap:wrap;gap:4px 10px}
       html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #fidConfigCard{border-radius:var(--rl);padding:0 16px 16px;margin-bottom:16px !important;box-shadow:0 1px 3px rgba(0,0,0,.07)}
       html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #fidConfigCard > .fid-h:first-child{font-size:14px;margin:0 -16px 14px;padding:11px 16px;background:var(--surface2);border-bottom:1px solid var(--border);border-radius:var(--rl) var(--rl) 0 0}
-      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #staffTokenSection{margin-bottom:16px}
       #pStaff #admSecOrden #staffOrden{margin-top:0}
       #pStaff #admSecOrden:has(#staffOrden:empty){display:none}
       /* the shortcut row: a solid band also covers the panel's top padding, so nothing shows above it while scrolling */
@@ -3743,7 +3725,6 @@ function init(){
     if(document.visibilityState==='visible' && API_URL) cargarPendientes();
   }, 30000);
   cargarPendientes(); // al abrir
-  iniciarSSE(); // alertas 15 min en tiempo real
   eventosCambioIniciar(); // aviso "cambio" para Sala y Sillas (sesión de panel)
 
   // ── Outbox auto-sync ────────────────────────────────────
@@ -3758,8 +3739,8 @@ function init(){
     });
   }
   
-  // Auto-sync staff roster from API if token available
-  if(API_URL && (staffGetToken() || sessionStorage.getItem('panelJwt'))) staffRefreshFromAPI();
+  // Auto-sync staff roster from API once the panel session exists
+  if(API_URL && panelSesion()) staffRefreshFromAPI();
   cargarEstaciones();
   audioLlPintar(); conectarAudioLl(); refrescarAudioLlEstado(); setInterval(refrescarAudioLlEstado, 30000);
 
@@ -4175,7 +4156,7 @@ function cerrarEditPago(){
 }
 function guardarEditPago(){
   if(!API_URL || !_editPagoId) return;
-  if(!sessionStorage.getItem('panelJwt') && !staffGetToken()){ toast('Sesión requerida'); return; }
+  if(!panelSesion()){ toast('Sesión requerida'); return; }
   var id = _editPagoId;
   var pago = document.getElementById('editPagoSel').value;
   var precio = document.getElementById('editPagoPrecio').value;
@@ -7970,7 +7951,7 @@ function toast(msg){
 }
 
 // ═══ ALERTAS 15 MIN (SSE) ════════════════════════════════
-var _sseConn = null;
+// They arrive on the panel session's event stream (eventosCambioIniciar → eventoProcesar).
 
 function mostrarAlerta15(data){
   var stack = document.getElementById('alertaStack');
@@ -7999,24 +7980,6 @@ function mostrarAlerta15(data){
 // escHtml and escJsAttr live in texto-seguro.js (shared by every page);
 // _escHtml and escAttr below are the same escHtml under their old names.
 
-function iniciarSSE(){
-  if(!API_URL || !staffGetToken()) return;
-  if(_sseConn){ _sseConn.close(); }
-  _sseConn = new EventSource(
-    API_URL + '/events?token=' + encodeURIComponent(staffGetToken())
-  );
-  _sseConn.addEventListener('alerta_15min', function(e){
-    try{ mostrarAlerta15(JSON.parse(e.data)); }catch(ex){}
-  });
-  if(!sessionStorage.getItem('panelJwt')){   // without a panel session the same stream carries the change notice
-    _sseConn.addEventListener('cambio', function(){ eventoCambio(); });
-    _sseConn.onopen = function(){ _evt.conectado=true; refrescoEtiquetas(); };
-  }
-  _sseConn.onerror = function(){
-    // EventSource reconnects automatically; no action needed
-    if(!sessionStorage.getItem('panelJwt')){ _evt.conectado=false; refrescoEtiquetas(); }
-  };
-}
 
 // ═══ SALA DE ESPERA ══════════════════════════════════════
 
@@ -9792,6 +9755,7 @@ function eventoProcesar(bloque){
   var ev='', dato='';
   bloque.split('\n').forEach(function(l){ if(l.indexOf('event:')===0) ev=l.slice(6).trim(); else if(l.indexOf('data:')===0) dato+=l.slice(5).trim(); });
   if(ev==='cambio') eventoCambio();
+  else if(ev==='alerta_15min'){ try{ mostrarAlerta15(JSON.parse(dato)); }catch(e){} }   // "en ~15 min" cards (they used to need the master token)
 }
 // Con sesión de panel el flujo se abre con fetch (EventSource no puede enviar el encabezado Authorization).
 function eventosCambioIniciar(){
@@ -10333,33 +10297,18 @@ function saveStaffConfig(){
   }catch(e){}
 }
 
-// ── Admin token (sessionStorage per session) ──────────────────────────────────
-function staffGetToken(){return sessionStorage.getItem('staffAdminToken')||'';}
-function staffSetToken(){
-  var t=(document.getElementById('staffTokenInput').value||'').trim();
-  if(!t){toast('Token vacío');return;}
-  sessionStorage.setItem('staffAdminToken',t);
-  document.getElementById('staffTokenInput').value='';
-  staffUpdateTokenStatus();
-  staffRefreshFromAPI();
-}
-function staffUpdateTokenStatus(){
-  var el=document.getElementById('staffTokenStatus');
-  if(!el)return;
-  if(staffGetToken()){
-    el.textContent='Token activo para esta sesión';
-    el.style.color='#16a34a';
-  } else {
-    el.textContent='Sin token — gestión de barberos deshabilitada';
-    el.style.color='var(--text3)';
-  }
-}
+// ── No master token in the browser ────────────────────────────────────────────
+// Barber management works with the admin's own panel login (the server takes the local from that session). The old
+// "Token de administrador" box kept the server's master key in this browser: any copy left from it is erased here.
+(function(){
+  try{ sessionStorage.removeItem('staffAdminToken'); }catch(e){}
+  try{ localStorage.removeItem('staffAdminToken'); }catch(e){}
+})();
+function panelSesion(){ return sessionStorage.getItem('panelJwt')||''; }
 
 function getAuthHeaders(){
   var jwt=sessionStorage.getItem('panelJwt');
   if(jwt) return {'Authorization':'Bearer '+jwt};
-  var tok=staffGetToken();
-  if(tok) return {'x-dashboard-token':tok};
   return {};
 }
 function getJsonAuthHeaders(){
@@ -10466,7 +10415,7 @@ function applyRoleVisibility(){
 function staffRefreshFromAPI(){
   var authH=getAuthHeaders();
   if(!API_URL){renderStaffBB();return;}
-  fetch(API_URL+'/api/v2/staff?tenant_id=saulfino',{
+  fetch(API_URL+'/api/v2/staff',{   // the server takes the local from the panel session
     headers:authH
   })
   .then(function(r){return r.json();})
@@ -10583,11 +10532,11 @@ function _barberosLoadFailed(){
 function staffDeactivate(bid,name){
   if(!confirm('¿Desactivar a '+name+'? Ya no podrá acceder a la app. Sus registros históricos se conservan.'))return;
   var authH=getAuthHeaders();
-  if(!staffGetToken()&&!sessionStorage.getItem('panelJwt')){toast('Token requerido');return;}
+  if(!panelSesion()){toast('Inicia sesión como administrador');return;}
   fetch(API_URL+'/api/v2/staff/'+bid+'/deactivate',{
     method:'PATCH',
     headers:Object.assign({'Content-Type':'application/json'},authH),
-    body:JSON.stringify({tenant_id:'saulfino'})
+    body:'{}'   // the server takes the local from the panel session
   })
   .then(function(r){return r.json();})
   .then(function(j){
@@ -10603,11 +10552,11 @@ function staffDeactivate(bid,name){
 
 function staffReactivate(bid,name){
   var authH=getAuthHeaders();
-  if(!staffGetToken()&&!sessionStorage.getItem('panelJwt')){toast('Token requerido');return;}
+  if(!panelSesion()){toast('Inicia sesión como administrador');return;}
   fetch(API_URL+'/api/v2/staff/'+bid+'/reactivate',{
     method:'PATCH',
     headers:Object.assign({'Content-Type':'application/json'},authH),
-    body:JSON.stringify({tenant_id:'saulfino'})
+    body:'{}'   // the server takes the local from the panel session
   })
   .then(function(r){return r.json();})
   .then(function(j){
@@ -10643,12 +10592,12 @@ function staffSubmitNewBarber(){
   if(pin&&!/^\d{4,6}$/.test(pin)){toast('PIN debe ser 4-6 dígitos numéricos');return;}
   if(!/^[a-z0-9_-]+$/.test(bid)){toast('bid: solo letras, números, guiones');return;}
   var authH=getAuthHeaders();
-  if(!staffGetToken()&&!sessionStorage.getItem('panelJwt')){toast('Token requerido');return;}
+  if(!panelSesion()){toast('Inicia sesión como administrador');return;}
   // Omit the pin key entirely when blank, rather than sending pin:"" — the
   // backend already treats "" as no-PIN safely (pin ? hash : null), but an
   // omitted key is the unambiguous signal and doesn't depend on that falsy
   // check holding for every future caller.
-  var payload={tenant_id:'saulfino',bid:bid,name:name,role:role};
+  var payload={bid:bid,name:name,role:role};   // the server takes the local from the panel session
   if(pin)payload.pin=pin;
   fetch(API_URL+'/api/v2/staff',{
     method:'POST',
@@ -10673,7 +10622,6 @@ function staffSubmitNewBarber(){
 }
 
 function renderStaffPanel(){
-  staffUpdateTokenStatus();
   staffRefreshFromAPI();
   catalogoCargar(); // fresh catalog every time Administración opens
   loadProductosCatalogo();
@@ -10692,7 +10640,7 @@ function escAttr(s){ return escHtml(s); }
 
 function renderStaffBB(){
   var h='';
-  var token=staffGetToken()||sessionStorage.getItem('panelJwt');
+  var token=panelSesion();
   for(var i=0;i<BB.length;i++){
     var b=BB[i];
     var isActive=b.active!==false;
@@ -11790,7 +11738,7 @@ function renderClienteHistorial(registros){
 // notified_15min/alerta_llegada_enviada_en no se usan como señal en vivo,
 // solo llegan en la respuesta como referencia.
 // El caso "próxima" (≤15 min antes) queda EXCLUSIVAMENTE a cargo del sistema
-// SSE existente (iniciarSSE/mostrarAlerta15, tarjeta azul .alerta-card.agenda)
+// SSE existente (eventoProcesar/mostrarAlerta15, tarjeta azul .alerta-card.agenda)
 // — decisión de César para no mostrar dos tarjetas casi idénticas para la
 // misma cita. Este poller solo cubre "llegada", que no existía antes.
 var _llegadaActivas = {}; // appointment id → nodo DOM mostrado
