@@ -116,7 +116,7 @@
       b.addEventListener('click', function () { var c = tok.classList.toggle('ds-closed'); b.setAttribute('aria-expanded', String(!c)); }); tok.insertBefore(b, tok.firstChild);
     }
     if (cont.querySelector('.adm-cols')) {          // the panel already lays the sections out in columns (index.html, .adm-cols): only draw each section as a card
-      [].forEach.call(cont.querySelectorAll('.adm-col > div'), function (k) { if (k !== tok && k.querySelector('.staff-section-hdr')) k.classList.add('ds-sec'); });
+      [].forEach.call(cont.querySelectorAll('.adm-col > div'), function (k) { if (k !== tok && (k.classList.contains('s1-29') || k.querySelector('.staff-section-hdr'))) k.classList.add('ds-sec'); });
       return;
     }
     var cols = [0, 1, 2].map(function () { var c = document.createElement('div'); c.className = 'ds-col'; return c; }), wrap = document.createElement('div'); wrap.className = 'ds-cols';

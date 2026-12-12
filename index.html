@@ -1308,8 +1308,6 @@
               </div>
               <div id="staffBB"></div>
               <button type="button" class="staff-add-btn adm-inact-btn" id="admInactBtn" onclick="admToggleInactivos()" aria-expanded="false" style="display:none">Mostrar barberos inactivos</button>
-              <div class="s1-31" id="staffOrden"></div>
-
               <!-- Agregar barbero -->
               <div class="staff-add-card" id="staffAddCard" style="display:none">
                 <div class="s1-32">Nuevo barbero</div>
@@ -1340,6 +1338,11 @@
                 </div>
               </div>
               <button onclick="staffShowAddCard()" id="staffShowAddBtn" class="staff-add-btn" style="margin-top:10px;width:100%;padding:10px;font-size:12px;background:var(--surface2)">+ Agregar barbero</button>
+            </div>
+
+            <!-- Orden de barberos (its title comes with the list, drawn by renderStaffOrden; the card stays hidden while the list is empty) -->
+            <div class="s1-29" id="admSecOrden">
+              <div class="s1-31" id="staffOrden"></div>
             </div>
 
             <!-- Períodos de trabajo (solo lectura) -->
@@ -1465,6 +1468,18 @@
         .adm-fid-cols{grid-template-columns:repeat(3,minmax(0,1fr))}
         .adm-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
       }
+      /* Each section is its own card (white box, border, title bar), so it is clear where one ends and the next starts. Classic design only: diseno v2 draws its own cards (.ds-sec). */
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff .adm-col > .s1-29{background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:0 16px 16px;margin-bottom:16px !important;box-shadow:0 1px 3px rgba(0,0,0,.07);min-width:0}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff .adm-col > .s1-29 > .staff-section-hdr,
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #staffOrden > .staff-section-hdr:first-child{font-size:14px;font-weight:700;margin:0 -16px 12px;padding:11px 16px;background:var(--surface2);border-bottom:1px solid var(--border);border-radius:var(--rl) var(--rl) 0 0;flex-wrap:wrap;gap:4px 10px}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #fidConfigCard{border-radius:var(--rl);padding:0 16px 16px;margin-bottom:16px !important;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #fidConfigCard > .fid-h:first-child{font-size:14px;margin:0 -16px 14px;padding:11px 16px;background:var(--surface2);border-bottom:1px solid var(--border);border-radius:var(--rl) var(--rl) 0 0}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #staffTokenSection{margin-bottom:16px}
+      #pStaff #admSecOrden #staffOrden{margin-top:0}
+      #pStaff #admSecOrden:has(#staffOrden:empty){display:none}
+      /* the shortcut row: a solid band also covers the panel's top padding, so nothing shows above it while scrolling */
+      @media(min-width:901px){ #pStaff .adm-nav{box-shadow:0 -18px 0 var(--bg),0 6px 8px -6px rgba(0,0,0,.18)} }
+      #pStaff .adm-body [id^="admSec"],#pStaff .adm-body #fidConfigCard{scroll-margin-top:var(--adm-salto,64px)}
       /* inactive barbers are folded away under a button in Personal (they stay in Orden de barberos and Períodos) */
       #pStaff:not(.adm-ver-inactivos) #staffBB .staff-barber-card.inactive{display:none}
       #pStaff .adm-inact-btn{width:100%;margin:0 0 4px;padding:8px;background:var(--surface2)}
@@ -10578,6 +10593,9 @@ function renderStaffBB(){
 // barbers are folded away in Personal; the button shows how many there are and unfolds them. Nothing is saved or sent.
 function admIr(id){
   var el=document.getElementById(id); if(!el||!el.offsetParent) return;
+  var card=el.closest&&el.closest('#pStaff .adm-col > .s1-29'); if(card) el=card;   // jump to the top of the section's card (Orden: its card, not the list inside)
+  var p=document.getElementById('pStaff'), nav=p&&p.querySelector('.adm-nav');
+  if(p&&nav) p.style.setProperty('--adm-salto', (window.innerWidth>900 ? nav.offsetHeight+16 : 64)+'px');   // wide screens: the shortcut row stays on top, so stop just below it
   try{ el.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){ el.scrollIntoView(true); }
 }
 function admContarInactivos(){
