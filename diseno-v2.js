@@ -115,6 +115,10 @@
       tok.classList.add('ds-tok', 'ds-closed'); var b = document.createElement('button'); b.type = 'button'; b.className = 'ds-tok-toggle'; b.setAttribute('aria-expanded', 'false'); b.appendChild(iconoNuevo('settings')); b.appendChild(document.createTextNode('Token de administrador')); b.appendChild(iconoNuevo('chevron-down'));
       b.addEventListener('click', function () { var c = tok.classList.toggle('ds-closed'); b.setAttribute('aria-expanded', String(!c)); }); tok.insertBefore(b, tok.firstChild);
     }
+    if (cont.querySelector('.adm-cols')) {          // the panel already lays the sections out in columns (index.html, .adm-cols): only draw each section as a card
+      [].forEach.call(cont.querySelectorAll('.adm-col > div'), function (k) { if (k !== tok && k.querySelector('.staff-section-hdr')) k.classList.add('ds-sec'); });
+      return;
+    }
     var cols = [0, 1, 2].map(function () { var c = document.createElement('div'); c.className = 'ds-col'; return c; }), wrap = document.createElement('div'); wrap.className = 'ds-cols';
     [].slice.call(cont.children).forEach(function (k) {
       if (k === tok) return;

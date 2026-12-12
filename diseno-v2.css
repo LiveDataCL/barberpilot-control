@@ -503,6 +503,7 @@ html[data-diseno="v2"][data-diseno-pantallas~="administracion"] .ds-cols {displa
   html[data-diseno="v2"][data-diseno-pantallas~="administracion"] #pStaff .ds-cols {grid-template-columns: repeat(3, minmax(0, 1fr))}
 }
 html[data-diseno="v2"][data-diseno-pantallas~="administracion"] .ds-col {display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0}
+html[data-diseno="v2"][data-diseno-pantallas~="administracion"] #pStaff .adm-col {display: flex; flex-direction: column; gap: var(--sp-4)}   /* index.html's own columns (.adm-cols): same card spacing as .ds-col */
 html[data-diseno="v2"][data-diseno-pantallas~="administracion"] .ds-sec {background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-surface); padding: var(--sp-4); margin: 0}
 html[data-diseno="v2"][data-diseno-pantallas~="administracion"] .ds-sec .staff-section-hdr {margin-top: 0}
 html[data-diseno="v2"][data-diseno-pantallas~="administracion"] .staff-token-box.ds-tok {margin-bottom: var(--sp-4); padding: var(--sp-2) var(--sp-4)}
