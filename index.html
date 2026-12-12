@@ -1226,6 +1226,7 @@
         <!-- Atajos a cada sección (solo presentación: lleva la vista a la sección) -->
         <nav class="adm-nav" aria-label="Secciones de Administración">
           <button type="button" data-ir="fidConfigCard" onclick="admIr('fidConfigCard')">Fidelidad</button>
+          <button type="button" data-ir="admPromos" onclick="admIr('admPromos')">Promociones</button>
           <button type="button" data-ir="admSecPersonal" onclick="admIr('admSecPersonal')">Personal</button>
           <button type="button" data-ir="staffOrden" onclick="admIr('staffOrden')">Orden</button>
           <button type="button" data-ir="admSecPeriodos" onclick="admIr('admSecPeriodos')">Períodos</button>
@@ -1288,6 +1289,11 @@
                   <label>Enviar hasta las (hora) <input class="fid-in" id="fidCfgPushHasta" type="number" min="1" max="24" step="1"></label>
                 </div>
                 <div class="fid-muted" style="font-size:12px" id="fidAvisosResumen"></div>
+                <label class="fid-check"><input type="checkbox" id="fidCfgPromos"> Permitir promociones por avisos (solo a los socios que marquen que las quieren)</label>
+                <div class="fid-grid2">
+                  <label>Promociones por semana, máximo <input class="fid-in" id="fidCfgPromoMax" type="number" min="1" max="7" step="1"></label>
+                </div>
+                <div class="fid-muted" style="font-size:12px">Necesita los avisos encendidos. Las promociones se escriben y se envían en “Promociones a los socios”, más abajo. Conviene que el abogado revise los textos antes de encenderlo.</div>
                 <div class="fid-h" style="margin-top:12px;font-size:13px">Código QR</div>
                 <label class="fid-check"><input type="checkbox" id="fidCfgQrFijo"> Usar un código QR fijo (se puede imprimir y publicar)</label>
                 <div class="fid-muted" style="font-size:12px">Hay dos códigos fijos: el <b>del local</b> (pantalla y mostrador) registra la llegada; el <b>de campaña</b> (Instagram, afiches) solo inscribe y abre la tarjeta, y esos registros salen como “remotos” en Presencias de hoy, sin pasar al cobro. Apagado vuelve al código que cambia cada pocos segundos.</div>
@@ -1303,6 +1309,30 @@
               <button class="fid-btn ghost" id="fidCfgUndoBtn" onclick="fidDeshacerConfig()" style="display:none">Deshacer último cambio</button>
             </div>
             <div id="fidCfgMsg" class="fid-muted" style="margin-top:8px"></div>
+          </div>
+
+          <!-- Promociones a los socios por los avisos de la tarjeta (solo admin; el servidor tambien lo exige). Solo llegan a quienes
+               marcaron que las quieren; el servidor pone el nombre del local, la forma de darse de baja, el horario y los límites. -->
+          <div class="fid-card adm-fid" id="admPromos" style="display:none;margin-bottom:14px">
+            <div class="fid-h">Promociones a los socios <span class="fid-muted">(solo administración)</span></div>
+            <div id="promoEstado" style="font-size:13px;margin-bottom:10px"></div>
+            <div class="promo-cols" id="promoForm" style="display:none">
+              <div class="promo-col">
+                <label>Título (opcional) <input class="fid-in" id="promoTitulo" maxlength="40" placeholder="Ej: Navidad" oninput="promoVista()"></label>
+                <label style="display:block;margin-top:8px">Mensaje <textarea class="fid-in" id="promoCuerpo" maxlength="160" rows="3" placeholder="Ej: Corte + barba con 20% de descuento hasta el 24 de diciembre" oninput="promoVista()" style="min-height:76px;resize:vertical"></textarea></label>
+                <div class="fid-muted" id="promoCuenta" style="text-align:right">0 / 160</div>
+                <div class="fid-muted" style="font-size:12px">Sin enlaces ni direcciones web. Para agendar, el socio tiene el botón en su tarjeta.</div>
+                <div class="fid-act" style="margin-top:8px"><button class="fid-btn" id="promoEnviarBtn" onclick="promoEnviar()" disabled>Enviar</button></div>
+                <div id="promoMsg" class="fid-muted" style="margin-top:8px"></div>
+              </div>
+              <div class="promo-col">
+                <div class="fid-muted" style="margin-bottom:4px">Así se ve en el teléfono:</div>
+                <div class="promo-vista"><div class="promo-vista-t" id="promoVistaTitulo"></div><div class="promo-vista-c" id="promoVistaCuerpo"></div></div>
+                <div class="fid-muted" style="font-size:12px;margin-top:6px" id="promoReglas"></div>
+              </div>
+            </div>
+            <div class="fid-h" style="margin-top:14px;font-size:13px">Últimas promociones</div>
+            <div id="promoLista" class="fid-muted">—</div>
           </div>
 
           <!-- Dos columnas en pantallas anchas (una sola en pantallas angostas): equipo y servicios / dinero, productos y ajustes -->
@@ -1451,6 +1481,7 @@
       .adm-nav button{font-family:inherit;font-size:12px;font-weight:600;min-height:32px;padding:4px 12px;border:1px solid var(--border);border-radius:20px;background:var(--surface);color:var(--text);cursor:pointer}
       .adm-nav button:hover{background:var(--surface2)}
       #pStaff:has(#fidConfigCard[style*="none"]) .adm-nav [data-ir="fidConfigCard"],
+      #pStaff:has(#admPromos[style*="none"]) .adm-nav [data-ir="admPromos"],
       #pStaff:has(#staffOrden:empty) .adm-nav [data-ir="staffOrden"]{display:none}
       @media(min-width:901px){ .adm-nav{position:sticky;top:0;z-index:5} }
       .adm-body{container-type:inline-size;container-name:adm}
@@ -1476,7 +1507,20 @@
       #pStaff #admSecOrden:has(#staffOrden:empty){display:none}
       /* the shortcut row: a solid band also covers the panel's top padding, so nothing shows above it while scrolling */
       @media(min-width:901px){ #pStaff .adm-nav{box-shadow:0 -18px 0 var(--bg),0 6px 8px -6px rgba(0,0,0,.18)} }
-      #pStaff .adm-body [id^="admSec"],#pStaff .adm-body #fidConfigCard{scroll-margin-top:var(--adm-salto,64px)}
+      #pStaff .adm-body [id^="admSec"],#pStaff .adm-body #fidConfigCard,#pStaff .adm-body #admPromos{scroll-margin-top:var(--adm-salto,64px)}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #admPromos{border-radius:var(--rl);padding:0 16px 16px;margin-bottom:16px !important;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+      html:not([data-diseno="v2"][data-diseno-pantallas~="administracion"]) #pStaff #admPromos > .fid-h:first-child{font-size:14px;margin:0 -16px 14px;padding:11px 16px;background:var(--surface2);border-bottom:1px solid var(--border);border-radius:var(--rl) var(--rl) 0 0}
+      /* Promociones: the form and the phone preview side by side on a wide pane, one under the other on a narrow one */
+      .promo-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px 28px}
+      @container adm (min-width:760px){ .promo-cols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)} }
+      .promo-col{min-width:0}
+      .promo-vista{max-width:360px;border:1px solid var(--border);border-radius:14px;padding:10px 12px;background:var(--surface2);font-size:13px;line-height:1.35}
+      .promo-vista-t{font-weight:700;margin-bottom:2px;overflow-wrap:anywhere}
+      .promo-vista-c{color:var(--text2,var(--text));overflow-wrap:anywhere;white-space:pre-wrap}
+      .promo-fila{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 0;border-top:1px solid var(--border);color:var(--text)}
+      .promo-fila:first-child{border-top:0}
+      .promo-fila .promo-txt{flex:1 1 260px;min-width:0;overflow-wrap:anywhere}
+      .promo-fila .fid-btn{min-height:36px;font-size:12px}
       /* inactive barbers are folded away under a button in Personal (they stay in Orden de barberos and Períodos) */
       #pStaff:not(.adm-ver-inactivos) #staffBB .staff-barber-card.inactive{display:none}
       #pStaff .adm-inact-btn{width:100%;margin:0 0 4px;padding:8px;background:var(--surface2)}
@@ -2861,6 +2905,7 @@ function fidAplicarRol(){
   var puede=(_panelRole==='admin'||_panelRole==='encargado');
   var tab=document.getElementById('tabFid'); if(tab) tab.style.display=puede?'':'none';
   var card=document.getElementById('fidConfigCard'); if(card) card.style.display=(_panelRole==='admin')?'':'none';
+  var promos=document.getElementById('admPromos'); if(promos) promos.style.display=(_panelRole==='admin')?'':'none';
   if(!puede) return;
   fidCargarVencer();
   fidCargarPresentes();
@@ -2869,7 +2914,7 @@ function fidAplicarRol(){
   fidCargarAmbiguos();
   fidCargarVerificaciones();
   fidRefrescoProgramar();
-  if(_panelRole==='admin') fidCargarConfig();
+  if(_panelRole==='admin'){ fidCargarConfig(); promoCargar(); }
 }
 
 // ── Alertas del club (cosas sin resolver: se ven y se marcan revisadas, con registro de quién) ───────────────────
@@ -3134,6 +3179,9 @@ function fidCargarConfig(){
       document.getElementById('fidCfgAvisos').checked=c.club_avisos_push===true;
       FID_PUSH_CAMPOS.forEach(function(x){ document.getElementById(x[0]).value=c[x[1]]!=null?c[x[1]]:x[2]; });
       fidAvisosResumen();
+      // Promotions by notices: absent = off, at most 2 a week.
+      document.getElementById('fidCfgPromos').checked=c.club_avisos_promos===true;
+      document.getElementById('fidCfgPromoMax').value=c.promo_max_semana!=null?c.promo_max_semana:2;
       document.getElementById('fidCfgVerif').checked=c.club_verificacion===true;
       document.getElementById('fidCfgQrFijo').checked=c.qr_fijo===true;
       fidQrFijoPintar(c);
@@ -3174,6 +3222,10 @@ function fidCfgCambios(){
     var v=Number(document.getElementById(x[0]).value);
     if(v!==(c[x[1]]!=null?Number(c[x[1]]):x[2])) out[x[1]]=v;
   });
+  var pro=document.getElementById('fidCfgPromos').checked;
+  if(pro!==(c.club_avisos_promos===true)) out.club_avisos_promos=pro;
+  var pmax=Number(document.getElementById('fidCfgPromoMax').value);
+  if(pmax!==(c.promo_max_semana!=null?Number(c.promo_max_semana):2)) out.promo_max_semana=pmax;
   var ver=document.getElementById('fidCfgVerif').checked, vent=document.getElementById('fidCfgVerifEnt').checked;
   var vnum=String(document.getElementById('fidCfgVerifNum').value||'').replace(/\D/g,'');
   if(ver!==(c.club_verificacion===true)) out.club_verificacion=ver;
@@ -3194,6 +3246,7 @@ function fidGuardarConfig(confirmar){
   if(!Object.keys(cambios).length){ fidCfgMsg('No hay cambios que guardar.'); return; }
   if(document.getElementById('fidCfgBurbuja').checked && !String(document.getElementById('fidCfgWsp').value||'').replace(/\D/g,'')){ fidCfgMsg('Para mostrar la burbuja falta el WhatsApp del local.'); return; }
   if(document.getElementById('fidCfgAvisos').checked && !document.getElementById('fidCfgApp').checked){ fidCfgMsg('Los avisos necesitan “Ofrecer instalar la tarjeta”.'); return; }
+  if(document.getElementById('fidCfgPromos').checked && !document.getElementById('fidCfgAvisos').checked){ fidCfgMsg('Las promociones necesitan “Enviar avisos al teléfono…” encendido.'); return; }
   fetch(fidApi()+'config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({cambios:cambios,confirmar:!!confirmar})})
     .then(function(r){ return r.json(); })
     .then(function(j){
@@ -3202,6 +3255,7 @@ function fidGuardarConfig(confirmar){
         _fidUltimoAnterior=j.anterior;
         fidQrFijoPintar(j.config);
         fidAvisosResumen();
+        promoCargar();
         document.getElementById('fidCfgUndoBtn').style.display='';
         fidCfgMsg('Guardado. Antes: '+JSON.stringify(j.anterior));
         return;
@@ -3213,6 +3267,7 @@ function fidGuardarConfig(confirmar){
         var lineas=porConfirmar.map(function(e){
           if(e.campo==='club_verificacion') return 'Se pide un código por WhatsApp antes de abrir una tarjeta: cada socio lo confirma una vez en su teléfono (también quienes ya la tenían abierta). El encargado debe enviar los códigos desde “Códigos por enviar”.';
           if(e.campo==='qr_fijo') return 'Se usa un código QR fijo: el código que cambia deja de servir y hay que mostrar o imprimir el código fijo del local. Si una copia del código se filtra, usa “Cambiar código”.';
+          if(e.campo==='club_avisos_promos') return 'Se permite enviar promociones por los avisos. Solo las reciben los socios que marquen en su tarjeta que las quieren, y pueden dejar de recibirlas cuando quieran.';
           if(e.campo==='club_avisos_push') return 'Se ofrece a los socios recibir avisos en el teléfono: días 30 y 60 del ciclo, los últimos días antes del plazo, la segunda oportunidad y el descuento por vencer. Máximo uno al día.';
           if(e.campo==='tier2_enabled') return 'Se activa el segundo escalón: quien complete la tarjeta después del plazo normal recibe el descuento menor. Cambia las reglas que ven los clientes.';
           return (nombres[e.campo]||e.campo)+' pasaría de '+e.anterior+'% a '+e.nuevo+'%.';
@@ -3220,7 +3275,7 @@ function fidGuardarConfig(confirmar){
         if(confirm(lineas.join('\n')+'\n¿Confirmas el cambio?')) fidGuardarConfig(true);
         return;
       }
-      var textos={requiere_app_instalable:'Los avisos necesitan “Ofrecer instalar la tarjeta”.',debe_ser_mayor_que_push_dia_1:'El segundo recordatorio debe ir después del primero.',debe_ser_mayor_que_push_hora_desde:'La hora “hasta” debe ser mayor que la hora “desde”.'};
+      var textos={requiere_app_instalable:'Los avisos necesitan “Ofrecer instalar la tarjeta”.',requiere_avisos:'Las promociones necesitan “Enviar avisos al teléfono…” encendido.',debe_ser_mayor_que_push_dia_1:'El segundo recordatorio debe ir después del primero.',debe_ser_mayor_que_push_hora_desde:'La hora “hasta” debe ser mayor que la hora “desde”.'};
       fidCfgMsg((j.errores||[]).map(function(e){ return textos[e.error]||(e.campo+': '+e.error); }).join(' · ')||(j.error||'No se guardó.'));
     })
     .catch(function(){ fidCfgMsg('Error de red: no se guardó.'); });
@@ -3235,6 +3290,85 @@ function fidDeshacerConfig(){
       else fidCfgMsg((j.errores||[]).map(function(e){ return e.campo+': '+e.error; }).join(' · ')||'No se deshizo.');
     })
     .catch(function(){ fidCfgMsg('Error de red: no se deshizo.'); });
+}
+
+// ── Promociones a los socios (solo admin) ─────────────────────────────────
+// The server decides who gets it (only members who accepted promotions), when (inside the notices' hours, one notice a day per
+// member) and adds the shop's name and how to stop them. Here: write, preview, confirm, list and cancel. Never a phone or a device.
+var _promoDatos=null;
+var PROMO_ESTADOS={pendiente:'Por enviar',enviando:'Enviando',terminada:'Terminada',cancelada:'Cancelada'};
+var PROMO_ERRORES={sin_enlaces:'Quita el enlace o la dirección web del texto.',mensaje_corto:'Escribe un mensaje un poco más largo.',mensaje_largo:'El mensaje es muy largo.',titulo_largo:'El título es muy largo.',
+  ya_hay_una_hoy:'Hoy ya se creó una promoción. Puedes enviar otra mañana.',limite_semana:'Ya se usaron las promociones de esta semana.',promos_desactivadas:'Las promociones están apagadas en Fidelidad · configuración.',
+  sin_claves:'El servidor aún no tiene las claves de avisos.',requiere_confirmacion:'Falta confirmar el envío.'};
+function promoMsg(t){ var el=document.getElementById('promoMsg'); if(el) el.textContent=t; }
+function promoCuerpoFinal(c){ return String(c).replace(/[.!?¡¿\s]*$/,function(m){ return /[.!?]/.test(m)?m.trim():'.'; }); }
+function promoVista(){
+  var j=_promoDatos||{}, tit=String(document.getElementById('promoTitulo').value||'').trim(), cue=String(document.getElementById('promoCuerpo').value||'').replace(/\s+/g,' ').trim();
+  var local=j.nombre_local||'Tu tarjeta de sellos', max=j.cuerpo_max||160;
+  document.getElementById('promoCuenta').textContent=cue.length+' / '+max;
+  document.getElementById('promoVistaTitulo').textContent=tit?(local+' · '+tit):local;
+  document.getElementById('promoVistaCuerpo').textContent=(cue?promoCuerpoFinal(cue):'Tu mensaje')+' '+(j.texto_baja||'');
+  var socios=Number(j.socios_con_promos)||0;
+  var btn=document.getElementById('promoEnviarBtn');
+  btn.disabled=!(j.activo&&j.claves_configuradas&&socios>0&&cue.length>=5&&Number(j.usadas_semana)<Number(j.max_semana));
+  btn.textContent=socios>0?('Enviar a '+socios+' socio'+(socios===1?'':'s')):'Enviar';
+}
+function promoCargar(){
+  if(_panelRole!=='admin') return;
+  fetch(fidApi()+'promos',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){ if(!j.ok){ document.getElementById('promoEstado').textContent='No se pudo cargar: '+(j.error||''); return; } _promoDatos=j; promoPintar(j); })
+    .catch(function(){ document.getElementById('promoEstado').textContent='Error de red al cargar las promociones.'; });
+}
+function promoPintar(j){
+  var est=document.getElementById('promoEstado'), form=document.getElementById('promoForm');
+  var socios=Number(j.socios_con_promos)||0;
+  if(!j.avisos_activos){ est.textContent='Para enviar promociones, primero enciende “Enviar avisos al teléfono…” y luego “Permitir promociones por avisos” en Fidelidad · configuración.'; form.style.display='none'; }
+  else if(!j.activo){ est.textContent='Para enviar promociones, enciende “Permitir promociones por avisos” en Fidelidad · configuración. Hoy '+socios+' socio'+(socios===1?'':'s')+' las aceptaron.'; form.style.display='none'; }
+  else if(!j.claves_configuradas){ est.textContent='El servidor aún no tiene las claves de avisos: no se puede enviar.'; form.style.display='none'; }
+  else {
+    est.textContent=socios+' socio'+(socios===1?' aceptó':'s aceptaron')+' recibir promociones · Esta semana: '+Number(j.usadas_semana)+' de '+Number(j.max_semana);
+    form.style.display='';
+  }
+  document.getElementById('promoReglas').textContent='Sale entre las '+j.hora_desde+':00 y las '+j.hora_hasta+':00'+(j.en_horario?'':' (ahora está fuera de ese horario: sale en el próximo)')+'. Cada socio recibe máximo un aviso al día: quien ya recibió uno hoy la recibe mañana. El nombre del local y cómo dejar de recibirlas van siempre en el aviso.';
+  var lista=document.getElementById('promoLista');
+  if(!j.promos||!j.promos.length){ lista.textContent='Aún no se ha enviado ninguna.'; }
+  else {
+    lista.innerHTML=j.promos.map(function(p){
+      var cuenta=(p.estado==='enviando'||p.estado==='terminada')?(' · llegó a '+Number(p.socios||0)+' socio'+(Number(p.socios)===1?'':'s')):'';
+      var puede=(p.estado==='pendiente'||p.estado==='enviando');
+      return '<div class="promo-fila"><span class="fid-muted">'+_escHtml(fidFecha(String(p.fecha).slice(0,10)))+'</span>'
+        +'<span class="promo-txt">'+(p.titulo?'<b>'+_escHtml(p.titulo)+'</b> · ':'')+_escHtml(p.cuerpo)+'</span>'
+        +'<span class="fid-muted">'+_escHtml(PROMO_ESTADOS[p.estado]||p.estado)+cuenta+'</span>'
+        +(puede?'<button class="fid-btn ghost" onclick="promoCancelar('+Number(p.id)+')">Cancelar</button>':'')+'</div>';
+    }).join('');
+  }
+  promoVista();
+}
+function promoEnviar(){
+  var j=_promoDatos||{}, tit=String(document.getElementById('promoTitulo').value||'').trim(), cue=String(document.getElementById('promoCuerpo').value||'').trim();
+  var socios=Number(j.socios_con_promos)||0;
+  var texto=document.getElementById('promoVistaTitulo').textContent+'\n'+document.getElementById('promoVistaCuerpo').textContent;
+  if(!confirm('Se enviará esta promoción a '+socios+' socio'+(socios===1?'':'s')+' que aceptaron recibirlas:\n\n'+texto+'\n\nNo se puede editar después de enviarla. ¿Enviar?')) return;
+  var btn=document.getElementById('promoEnviarBtn'); btn.disabled=true; promoMsg('Enviando…');
+  fetch(fidApi()+'promos',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({titulo:tit,cuerpo:cue,confirmar:true})})
+    .then(function(r){ return r.json(); })
+    .then(function(r){
+      if(r.ok){
+        document.getElementById('promoTitulo').value=''; document.getElementById('promoCuerpo').value='';
+        promoMsg(r.sale==='ahora'?'Listo: se está enviando ahora.':'Listo: sale a las '+j.hora_desde+':00, cuando empieza el horario de avisos.');
+        promoCargar(); return;
+      }
+      promoMsg(PROMO_ERRORES[r.error]||(r.error?('No se envió: '+r.error):'No se envió.')); promoVista();
+    })
+    .catch(function(){ promoMsg('Error de red: no se envió.'); promoVista(); });
+}
+function promoCancelar(id){
+  if(!confirm('¿Cancelar esta promoción? Los socios que aún no la reciben ya no la recibirán.')) return;
+  fetch(fidApi()+'promos/'+Number(id)+'/cancelar',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+    .then(function(r){ return r.json(); })
+    .then(function(r){ promoMsg(r.ok?'Cancelada.':(r.detalle||'No se pudo cancelar.')); promoCargar(); })
+    .catch(function(){ promoMsg('Error de red: no se canceló.'); });
 }
 
 // ── Clientes: estado de fidelidad de los clientes listados (resumen) ────────
