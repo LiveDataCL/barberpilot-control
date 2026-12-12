@@ -1240,6 +1240,10 @@
             <label>Descuento del premio (%) <input class="fid-in" id="fidCfgDesc" type="number" min="1" max="100" step="1"></label>
           </div>
           <label>Dirección del club (https) <input class="fid-in" id="fidCfgUrl" type="url" placeholder="https://…"></label>
+          <div class="fid-h" style="margin-top:12px;font-size:13px">Tarjeta del cliente</div>
+          <label>WhatsApp del local (solo números, con código de país, ej. 569…) <input class="fid-in" id="fidCfgWsp" type="tel" inputmode="numeric" placeholder="569…"></label>
+          <label class="fid-check"><input type="checkbox" id="fidCfgBurbuja"> Burbuja de WhatsApp en la tarjeta (para agendar o consultar)</label>
+          <label class="fid-check"><input type="checkbox" id="fidCfgApp"> Ofrecer instalar la tarjeta en el teléfono, con lector del QR</label>
           <div class="fid-act">
             <button class="fid-btn" onclick="fidGuardarConfig(false)">Guardar</button>
             <button class="fid-btn ghost" id="fidCfgUndoBtn" onclick="fidDeshacerConfig()" style="display:none">Deshacer último cambio</button>
@@ -2929,6 +2933,9 @@ function fidCargarConfig(){
       document.getElementById('fidCfgSellos').value=c.stamps_required;
       document.getElementById('fidCfgDesc').value=c.discount_pct;
       document.getElementById('fidCfgUrl').value=c.club_url||'';
+      document.getElementById('fidCfgWsp').value=c.agenda_whatsapp||'';
+      document.getElementById('fidCfgBurbuja').checked=c.club_whatsapp_burbuja===true;
+      document.getElementById('fidCfgApp').checked=c.club_app_instalable===true;
     })
     .catch(function(){ fidCfgMsg('Error de red al cargar la configuración.'); });
 }
@@ -2944,11 +2951,19 @@ function fidCfgCambios(){
   if(sel!==Number(c.stamps_required)) out.stamps_required=sel;
   if(des!==Number(c.discount_pct)) out.discount_pct=des;
   if(url!==String(c.club_url||'')) out.club_url=url;
+  // The shop number goes as digits only (the server checks 8 to 15). Switches absent on the server count as off.
+  var wsp=String(document.getElementById('fidCfgWsp').value||'').replace(/\D/g,'');
+  var bur=document.getElementById('fidCfgBurbuja').checked;
+  var appi=document.getElementById('fidCfgApp').checked;
+  if(wsp!==String(c.agenda_whatsapp||'')) out.agenda_whatsapp=wsp;
+  if(bur!==(c.club_whatsapp_burbuja===true)) out.club_whatsapp_burbuja=bur;
+  if(appi!==(c.club_app_instalable===true)) out.club_app_instalable=appi;
   return out;
 }
 function fidGuardarConfig(confirmar){
   var cambios=fidCfgCambios();
   if(!Object.keys(cambios).length){ fidCfgMsg('No hay cambios que guardar.'); return; }
+  if(document.getElementById('fidCfgBurbuja').checked && !String(document.getElementById('fidCfgWsp').value||'').replace(/\D/g,'')){ fidCfgMsg('Para mostrar la burbuja falta el WhatsApp del local.'); return; }
   fetch(fidApi()+'config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({cambios:cambios,confirmar:!!confirmar})})
     .then(function(r){ return r.json(); })
     .then(function(j){
