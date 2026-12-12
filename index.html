@@ -1283,6 +1283,9 @@
                 <label>WhatsApp del local (solo números, con código de país, ej. 569…) <input class="fid-in" id="fidCfgWsp" type="tel" inputmode="numeric" placeholder="569…"></label>
                 <label class="fid-check"><input type="checkbox" id="fidCfgBurbuja"> Burbuja de WhatsApp en la tarjeta (para agendar o consultar)</label>
                 <label class="fid-check"><input type="checkbox" id="fidCfgApp"> Ofrecer instalar la tarjeta en el teléfono, con lector del QR</label>
+                <div class="fid-h" style="margin-top:12px;font-size:13px">Código QR</div>
+                <label class="fid-check"><input type="checkbox" id="fidCfgQrFijo"> Usar un código QR fijo (se puede imprimir y publicar)</label>
+                <div class="fid-muted" style="font-size:12px">Hay dos códigos fijos: el <b>del local</b> (pantalla y mostrador) registra la llegada; el <b>de campaña</b> (Instagram, afiches) solo inscribe y abre la tarjeta, y esos registros salen como “remotos” en Presencias de hoy, sin pasar al cobro. Apagado vuelve al código que cambia cada pocos segundos.</div>
                 <div class="fid-h" style="margin-top:12px;font-size:13px">Confirmar el número del cliente</div>
                 <label class="fid-check"><input type="checkbox" id="fidCfgVerif"> Pedir un código por WhatsApp antes de abrir una tarjeta (una vez por teléfono)</label>
                 <div class="fid-muted" style="font-size:12px">Así nadie abre la tarjeta de otro escribiendo su número. El código lo envía el encargado desde el WhatsApp del local, en “Códigos por enviar”.</div>
@@ -1532,8 +1535,19 @@
         </div>
         <div class="fid-card">
           <div class="fid-h">Código QR para clientes</div>
-          <p class="fid-p">Los clientes escanean este código con su teléfono y reciben su sello. El código cambia solo cada pocos segundos.</p>
+          <p class="fid-p" id="fidQrDesc">Los clientes escanean este código con su teléfono al llegar. El sello se suma al cobrar.</p>
           <button class="fid-btn" onclick="fidAbrirQR()">Mostrar QR a pantalla completa</button>
+          <div id="fidQrFijoBox" style="display:none;margin-top:12px">
+            <div class="fid-h" style="font-size:14px">Código del local</div>
+            <p class="fid-p">Para el mostrador o la pantalla del local. Quien lo escanea queda como llegado hoy.</p>
+            <div class="fid-act"><button class="fid-btn ghost" type="button" onclick="fidQrDescargar('local')">Descargar para imprimir</button><button class="fid-btn ghost" type="button" onclick="fidQrRenovar('local')">Cambiar código</button></div>
+            <div class="fid-h" style="font-size:14px;margin-top:12px">Código de campaña</div>
+            <p class="fid-p">Para Instagram, afiches o volantes. Inscribe y abre la tarjeta, pero no marca llegada: en Presencias de hoy sale como “remoto”.</p>
+            <div id="fidQrCampSvg" style="max-width:180px"></div>
+            <input class="fid-in" id="fidQrCampUrl" type="text" readonly style="margin-top:6px;font-size:12px" onclick="this.select()">
+            <div class="fid-act"><button class="fid-btn ghost" type="button" onclick="fidQrCopiar()">Copiar enlace</button><button class="fid-btn ghost" type="button" onclick="fidQrDescargar('campana')">Descargar para imprimir</button><button class="fid-btn ghost" type="button" onclick="fidQrRenovar('campana')">Cambiar código</button></div>
+            <div id="fidQrFijoMsg" class="fid-muted" style="margin-top:6px"></div>
+          </div>
         </div>
         <div class="fid-card">
           <div class="fid-h">Buscar cliente</div>
@@ -3016,7 +3030,7 @@ function fidRefrescarQR(){
       if(!o||o.style.display!=='flex') return;   // closed meanwhile
       if(!j.ok){ svg.innerHTML=''; txt.textContent=fidMensajeQR(j.error); return; }
       svg.innerHTML=j.svg;
-      txt.textContent='Se renueva cada '+j.rotacion_seg+' s';
+      txt.textContent=j.fijo?'Código fijo del local':'Se renueva cada '+j.rotacion_seg+' s';
       _fidQRTimer=setTimeout(fidRefrescarQR, Math.max(200, (j.proxima_en_ms - Date.now()) + 150));
     })
     .catch(function(){
@@ -3031,6 +3045,59 @@ function fidWakeLock(on){
     if(on&&navigator.wakeLock){ navigator.wakeLock.request('screen').then(function(l){ _fidWake=l; }).catch(function(){}); }
     else if(!on&&_fidWake){ _fidWake.release().catch(function(){}); _fidWake=null; }
   }catch(e){}
+}
+
+// ── QR fijo (solo admin): código del local y de campaña, descarga para imprimir y "Cambiar código" ───
+function fidQrFijoPintar(c){
+  var box=document.getElementById('fidQrFijoBox'), desc=document.getElementById('fidQrDesc');
+  var on=!!(c&&c.loyalty_enabled&&c.qr_fijo===true);
+  if(desc) desc.textContent=on?'Código fijo: el mismo siempre. Los clientes lo escanean al llegar y el sello se suma al cobrar.':'Los clientes escanean este código con su teléfono al llegar. El código cambia solo cada pocos segundos y el sello se suma al cobrar.';
+  if(!box) return;
+  box.style.display=(on&&_panelRole==='admin')?'':'none';
+  if(on&&_panelRole==='admin') fidQrCampCargar();
+}
+function fidQrFijoMsg(t){ var el=document.getElementById('fidQrFijoMsg'); if(el) el.textContent=t; }
+function fidQrCampCargar(){
+  fetch(fidApi()+'qr?cual=campana',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ fidQrFijoMsg(fidMensajeQR(j.error)); return; }
+      document.getElementById('fidQrCampSvg').innerHTML=j.svg;
+      document.getElementById('fidQrCampUrl').value=j.url;
+    })
+    .catch(function(){ fidQrFijoMsg('Error de red.'); });
+}
+function fidQrCopiar(){
+  var el=document.getElementById('fidQrCampUrl'); if(!el||!el.value) return;
+  var hecho=function(){ fidQrFijoMsg('Enlace copiado. Pégalo en la bio de Instagram o en tus publicaciones.'); };
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(el.value).then(hecho).catch(function(){ el.select(); document.execCommand('copy'); hecho(); }); }
+  else { el.select(); document.execCommand('copy'); hecho(); }
+}
+function fidQrDescargar(cual){
+  fidQrFijoMsg('Preparando la imagen…');
+  fetch(fidApi()+'qr?cual='+encodeURIComponent(cual)+'&imprimir=1',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok||!j.png_imprimir){ fidQrFijoMsg(fidMensajeQR(j.error)); return; }
+      var a=document.createElement('a');
+      a.href=j.png_imprimir; a.download=(cual==='campana'?'qr-club-campana':'qr-club-local')+'-v'+j.version+'.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      fidQrFijoMsg('Imagen descargada ('+(cual==='campana'?'campaña':'local')+').');
+    })
+    .catch(function(){ fidQrFijoMsg('Error de red.'); });
+}
+function fidQrRenovar(cual){
+  var nombre=cual==='campana'?'de campaña':'del local';
+  if(!confirm('Cambiar el código '+nombre+': todas las copias impresas o publicadas del código actual dejan de servir al instante, y tendrás que imprimir o publicar el nuevo. Úsalo si una copia se filtró o terminó una campaña.\n¿Cambiar el código '+nombre+'?')) return;
+  fetch(fidApi()+'qr/renovar',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({cual:cual})})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ fidQrFijoMsg(j.error==='qr_fijo_desactivado'?'El QR fijo está apagado.':'No se pudo cambiar el código.'); return; }
+      fidQrFijoMsg('Código '+nombre+' cambiado. Descarga e imprime o publica el nuevo.');
+      if(cual==='campana') fidQrCampCargar();
+      var o=document.getElementById('fidQRFull'); if(cual==='local'&&o&&o.style.display==='flex') fidRefrescarQR();
+    })
+    .catch(function(){ fidQrFijoMsg('Error de red.'); });
 }
 
 // ── Configuracion (solo admin) ─────────────────────────────────────────────
@@ -3052,6 +3119,8 @@ function fidCargarConfig(){
       document.getElementById('fidCfgBurbuja').checked=c.club_whatsapp_burbuja===true;
       document.getElementById('fidCfgApp').checked=c.club_app_instalable===true;
       document.getElementById('fidCfgVerif').checked=c.club_verificacion===true;
+      document.getElementById('fidCfgQrFijo').checked=c.qr_fijo===true;
+      fidQrFijoPintar(c);
       document.getElementById('fidCfgVerifEnt').checked=c.club_verificacion_entrante===true;
       document.getElementById('fidCfgVerifNum').value=c.club_verificacion_numero||'';
       // Second tier and the Clientes status thresholds: absent on the server = off / the defaults (120 days, 25%, 30 and 45 days).
@@ -3086,6 +3155,8 @@ function fidCfgCambios(){
   var ver=document.getElementById('fidCfgVerif').checked, vent=document.getElementById('fidCfgVerifEnt').checked;
   var vnum=String(document.getElementById('fidCfgVerifNum').value||'').replace(/\D/g,'');
   if(ver!==(c.club_verificacion===true)) out.club_verificacion=ver;
+  var qf=document.getElementById('fidCfgQrFijo').checked;
+  if(qf!==(c.qr_fijo===true)) out.qr_fijo=qf;
   if(vent!==(c.club_verificacion_entrante===true)) out.club_verificacion_entrante=vent;
   if(vnum!==String(c.club_verificacion_numero||'')) out.club_verificacion_numero=vnum;
   var t2=document.getElementById('fidCfgT2').checked;
@@ -3106,6 +3177,7 @@ function fidGuardarConfig(confirmar){
       if(j.ok){
         _fidConfigPrevia=j.config;
         _fidUltimoAnterior=j.anterior;
+        fidQrFijoPintar(j.config);
         document.getElementById('fidCfgUndoBtn').style.display='';
         fidCfgMsg('Guardado. Antes: '+JSON.stringify(j.anterior));
         return;
@@ -3116,6 +3188,7 @@ function fidGuardarConfig(confirmar){
         var nombres={discount_pct:'El descuento del premio',tier2_discount_pct:'El descuento del segundo escalón'};
         var lineas=porConfirmar.map(function(e){
           if(e.campo==='club_verificacion') return 'Se pide un código por WhatsApp antes de abrir una tarjeta: cada socio lo confirma una vez en su teléfono (también quienes ya la tenían abierta). El encargado debe enviar los códigos desde “Códigos por enviar”.';
+          if(e.campo==='qr_fijo') return 'Se usa un código QR fijo: el código que cambia deja de servir y hay que mostrar o imprimir el código fijo del local. Si una copia del código se filtra, usa “Cambiar código”.';
           if(e.campo==='tier2_enabled') return 'Se activa el segundo escalón: quien complete la tarjeta después del plazo normal recibe el descuento menor. Cambia las reglas que ven los clientes.';
           return (nombres[e.campo]||e.campo)+' pasaría de '+e.anterior+'% a '+e.nuevo+'%.';
         });
@@ -3462,11 +3535,12 @@ function fidCargarPresentes(){
       var lista=Array.isArray(j.llegadas)?j.llegadas:(j.presentes||[]).map(function(p){ return Object.assign({estado:'abierta'},p); });
       var pend=lista.filter(function(p){ return p.estado==='abierta'; }).length;
       var noAt=lista.filter(function(p){ return p.estado==='no_atendida'; }).length;
-      if(c) c.textContent=String(lista.length);
-      if(sub) sub.textContent=lista.length?(pend+' pendiente'+(pend===1?'':'s')+' de sello · '+(lista.length-pend-noAt)+' ya con sello u otro estado'+(noAt?' · '+noAt+' no se atendi'+(noAt===1?'ó':'eron'):'')):'';
+      var rem=lista.filter(function(p){ return p.estado==='remota'; }).length;
+      if(c) c.textContent=String(lista.length-rem);
+      if(sub) sub.textContent=lista.length?(pend+' pendiente'+(pend===1?'':'s')+' de sello · '+(lista.length-pend-noAt-rem)+' ya con sello u otro estado'+(noAt?' · '+noAt+' no se atendi'+(noAt===1?'ó':'eron'):'')+(rem?' · '+rem+' remoto'+(rem===1?'':'s')+' (campaña)':'')):'';
       box.innerHTML=lista.length
         ? lista.map(function(p){
-            var estado=p.estado==='abierta'?'<span class="fid-muted">pendiente de sello</span>':p.estado==='consumida'?'<span class="fid-ok">con sello</span>':p.estado==='no_atendida'?'<span class="fid-muted">no se atendió</span>':'<span class="fid-muted">'+fidEsc2(p.estado)+'</span>';
+            var estado=p.estado==='abierta'?'<span class="fid-muted">pendiente de sello</span>':p.estado==='consumida'?'<span class="fid-ok">con sello</span>':p.estado==='no_atendida'?'<span class="fid-muted">no se atendió</span>':p.estado==='remota'?'<span class="fid-muted">remoto (campaña): aún no llega al local</span>':'<span class="fid-muted">'+fidEsc2(p.estado)+'</span>';
             var cola=p.cola?'<div class="fid-muted">'+fidEsc2(fidColaTexto(p.cola))+'</div>':'';
             // El botón sale solo para una llegada pendiente con ficha y que no esté ya en una silla o en la cola puesta por el personal.
             var puede=p.estado==='abierta'&&p.cliente_id&&(!p.cola||(p.cola.de_escaneo&&p.cola.barber_id==='pool'&&p.cola.status!=='IN_SERVICE'));
@@ -3474,7 +3548,9 @@ function fidCargarPresentes(){
             // "No se atendió": a pending arrival not in a chair. Only its state changes; it stays in this list and in the history.
             var btnNoAt=(p.estado==='abierta'&&!(p.cola&&p.cola.status==='IN_SERVICE'))?'<button class="fid-btn ghost" type="button" data-pid="'+Number(p.presencia_id)+'" data-nombre="'+escAttr(p.nombre)+'" onclick="fidNoAtendida(this.dataset.pid,this.dataset.nombre)">No se atendió</button>':'';
             var btnDeshacer=p.estado==='no_atendida'?'<button class="fid-btn ghost" type="button" data-pid="'+Number(p.presencia_id)+'" onclick="fidNoAtendidaDeshacer(this.dataset.pid)">Deshacer</button>':'';
-            var accion=(btnEnviar||btnNoAt||btnDeshacer)?'<div class="fid-row-act">'+btnEnviar+btnNoAt+btnDeshacer+'</div>':'';
+            // Remote (campaign code): not an arrival. If the client is here, staff register the arrival (audited, as from Buscar cliente).
+            var btnLlego=p.estado==='remota'?'<button class="fid-btn ghost" type="button" data-mid="'+Number(p.member_id)+'" data-nombre="'+escAttr(p.nombre)+'" onclick="fidLlegadaPorSocio(this.dataset.mid,this.dataset.nombre)">Registrar llegada</button>':'';
+            var accion=(btnEnviar||btnNoAt||btnDeshacer||btnLlego)?'<div class="fid-row-act">'+btnEnviar+btnNoAt+btnDeshacer+btnLlego+'</div>':'';
             return '<div class="fid-row"><div class="fid-row-main"><b>'+fidEsc2(p.nombre)+'</b> <span class="fid-muted">••••'+fidEsc2(p.ultimos4)+(p.canal==='manual_phone'?' · manual':'')+'</span> · '+estado+cola+'</div>'+accion+'</div>';
           }).join('')
         : '<div class="fid-vac">Hoy no hay llegadas registradas.</div>';
