@@ -1285,6 +1285,9 @@
                   <label>Visitas pagadas mínimas por tarjeta <input class="fid-in" id="fidCfgMinPag" type="number" min="1" max="20" step="1"></label>
                 </div>
                 <div class="fid-muted" style="font-size:12px">Cliente nuevo = nunca tuvo una venta en el local. El amigo recibe su sello normal por la visita. Los sellos de invitación cuentan para completar la tarjeta, no para el monto del descuento; si no caben, pasan a la tarjeta siguiente. Si se anula la venta del amigo, se quitan. Conviene que el abogado revise el texto antes de activarlo.</div>
+                <div class="fid-h" style="margin-top:12px;font-size:13px">Premio en productos</div>
+                <label class="fid-check"><input type="checkbox" id="fidCfgPremioProd"> El administrador puede marcar el premio como usado en productos</label>
+                <div class="fid-muted" style="font-size:12px">El producto no se cobra ni pasa por caja, así que no da comisión. Se marca en Fidelidad, buscando al cliente, y pide tu contraseña. Se usa el premio completo en una sola vez: no hay vuelto. Se puede deshacer solo el mismo día. Conviene que el abogado revise el texto antes de ofrecerlo.</div>
               </div>
               <div class="adm-fid-col">
                 <div class="fid-h" style="margin-top:12px;font-size:13px">Tarjeta del cliente</div>
@@ -3059,12 +3062,15 @@ function fidBuscarInput(val){
               // Solo un socio con tarjeta puede registrar su llegada desde aquí (la ficha sin tarjeta no).
               var accion=(c.member_id&&st.inscrito)?'<button class="fid-btn ghost" type="button" data-mid="'+Number(c.member_id)+'" data-nombre="'+escAttr(c.nombre||'')+'" data-u4="'+escAttr(c.ultimos4||'')+'" onclick="fidLlegadaPorSocio(this.dataset.mid,this.dataset.nombre,this.dataset.u4)">Registrar llegada</button>':'';
               return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(c.nombre||'')+'</b><div class="fid-muted">Tel. ••••'+escHtml(c.ultimos4)+'</div></div><div class="fid-row-act"><span class="fid-muted">'+tarjeta+'</span>'+accion+'</div></div>'
-                +'<div class="fid-ref"></div><div class="fid-bonus"></div>';
+                +'<div class="fid-premio-prod"></div><div class="fid-ref"></div><div class="fid-bonus"></div>';
             }).join('');
             // Mission stamps: the history shows to admin and encargado; giving and voiding, only admin with the switch on.
             var cajas=out.querySelectorAll('.fid-bonus');
             j.clientes.forEach(function(c,i){ var st=(e.estado&&e.estado[c.cliente_id])||{}; if(c.member_id&&st.inscrito) fidBonusBloque(cajas[i], c); });
             // Referrals: who invited this member, and (switch on) mark "misma persona" or register who invited a member.
+            // Reward used on products: mark it (admin, switch on) and, the same day, undo a mistaken mark.
+            var pps=out.querySelectorAll('.fid-premio-prod');
+            j.clientes.forEach(function(c,i){ var st=(e.estado&&e.estado[c.cliente_id])||{}; if(c.member_id&&st.inscrito) fidPremioProdBloque(pps[i], c, st); });
             var refs=out.querySelectorAll('.fid-ref');
             j.clientes.forEach(function(c,i){ var st=(e.estado&&e.estado[c.cliente_id])||{}; if(c.member_id&&st.inscrito) fidRefBloque(refs[i], c); });
           });
@@ -3158,6 +3164,70 @@ function fidRefBloque(caja, cliente){
   caja.appendChild(abrir); caja.appendChild(form);
 }
 
+// ── Premio usado en productos (solo admin con la función encendida; el servidor lo exige y vuelve a pedir la contraseña) ──
+// El producto NO se cobra ni pasa por caja (no da comisión): solo se marca el premio como usado, completo y sin vuelto.
+// Lo que se entregó es texto libre: SIEMPRE con textContent.
+var _fidPremioProdActivo=false;
+function fidPremioProdBloque(caja, cliente, st){
+  if(!_fidPremioProdActivo) return;
+  var quien=(cliente.nombre||'')+' · ••••'+cliente.ultimos4;
+  var pd=st.premio_disponible;
+  if(pd&&pd.id){
+    var b=fidNodo('button','fid-btn ghost','Usar premio en productos ($'+fmt(pd.monto)+')'); b.type='button';
+    b.addEventListener('click',function(){ fidPremioProdDialogo('usar', { memberId: cliente.member_id, premio: pd }, quien); });
+    caja.appendChild(b);
+  }
+  (st.premio_productos_hoy||[]).forEach(function(u){
+    var f=fidNodo('div'); f.style.cssText='margin:8px 0 0;font-size:13px;overflow-wrap:anywhere';
+    f.appendChild(fidNodo('b',null,'Premio usado hoy en productos ($'+fmt(u.monto)+')'));
+    f.appendChild(fidNodo('div',null,u.detalle));
+    var x=fidNodo('button','fid-btn ghost','Deshacer'); x.type='button';
+    x.addEventListener('click',function(){ fidPremioProdDialogo('deshacer', { premio: u }, quien); });
+    f.appendChild(x);
+    caja.appendChild(f);
+  });
+}
+// modo 'usar': d = { memberId, premio:{id,monto,vence_el} }. modo 'deshacer': d = { premio:{id,monto,detalle} }.
+function fidPremioProdDialogo(modo, d, quien){
+  var usar=modo==='usar';
+  var contenido='<form id="fidPPForm" onsubmit="return false">'
+    +'<input id="fidPPUsuario" name="username" type="text" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">'
+    +'<div class="fid-muted" id="fidPPQuien" style="margin-bottom:8px"></div>'
+    +(usar
+      ?'<div style="margin-bottom:8px;font-size:14px">Premio de <b>$'+fmt(d.premio.monto)+'</b>'+(d.premio.vence_el?' · válido hasta '+fidFecha(d.premio.vence_el):'')+'.</div>'
+        +'<div style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#664d03;border:1px solid #e0b84a;font-size:13px">El producto no se cobra ni pasa por caja. Se usa el premio completo en esta única vez: si el producto vale menos, la diferencia se pierde (no hay vuelto).</div>'
+        +'<label style="display:block;margin-bottom:8px">Qué producto se entregó (obligatorio) <input class="fid-in" id="fidPPTexto" maxlength="120" placeholder="Ej.: Cera mate 100 g"></label>'
+      :'<div style="margin-bottom:8px;font-size:14px">El premio de <b>$'+fmt(d.premio.monto)+'</b> vuelve a quedar disponible para el cliente.</div>'
+        +'<label style="display:block;margin-bottom:8px">Por qué se deshace (mínimo 5 caracteres) <textarea class="fid-in" id="fidPPTexto" maxlength="300" rows="3"></textarea></label>')
+    +'<label style="display:block">Tu contraseña del panel <input class="fid-in" id="fidPPClave" name="password" type="password" autocomplete="current-password"></label>'
+    +'<div id="fidPPMsg" role="alert" style="margin-top:8px;font-size:14px;color:#a12622"></div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidPPOk" type="button">'+(usar?'Marcar premio como usado':'Deshacer')+'</button><button class="fid-btn ghost" id="fidPPNo" type="button">Cancelar</button></div></form>';
+  var m=fidModalAbrir(usar?'Usar premio en productos':'Deshacer premio en productos', contenido);
+  var el=function(q){ return m.el.querySelector(q); };
+  el('#fidPPQuien').textContent=quien;
+  el('#fidPPUsuario').value=(sesionDatos(sesionToken())||{}).email||'';
+  el('#fidPPNo').addEventListener('click',function(){ m.cerrar(null); });
+  el('#fidPPOk').addEventListener('click',function(){
+    var clave=el('#fidPPClave'), msg=el('#fidPPMsg'), ok=el('#fidPPOk');
+    var texto=el('#fidPPTexto').value.trim();
+    if(texto.length<(usar?2:5)){ msg.textContent=usar?'Escribe qué producto se entregó.':'Escribe por qué se deshace (mínimo 5 caracteres).'; return; }
+    if(!clave.value){ msg.textContent='Escribe tu contraseña del panel.'; return; }
+    var body=usar?{reward_id:d.premio.id,detalle:texto,password:clave.value}:{motivo:texto,password:clave.value};
+    var ruta=usar?'miembros/'+encodeURIComponent(d.memberId)+'/premio-productos':'premios/'+encodeURIComponent(d.premio.id)+'/deshacer-productos';
+    clave.value=''; msg.textContent=''; ok.disabled=true;
+    fetch(fidApi()+ruta,{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        ok.disabled=false;
+        if(!j.ok){ msg.textContent=j.detalle||j.message||'No se pudo guardar.'; return; }
+        m.cerrar(true);
+        toast(usar?'Premio marcado como usado en productos.':'Listo: el premio volvió a quedar disponible.');
+        fidBonusRefrescar();
+      })
+      .catch(function(){ ok.disabled=false; msg.textContent='Error de red: busca de nuevo al cliente para ver si quedó guardado antes de repetir.'; });
+  });
+}
+
 // ── Sello de misión (dar/anular: solo admin con la función encendida; el servidor lo exige y vuelve a pedir la contraseña) ──
 // El detalle y el motivo de anulación son texto libre: SIEMPRE se escriben con textContent, nunca como HTML ni como enlace.
 var _fidBonusActivo=false;
@@ -3165,6 +3235,7 @@ var FID_BONUS_MOTIVOS={redes_sociales:'Redes sociales',otro:'Otra misión'};
 function fidMisionesDe(c){ return (c&&Array.isArray(c.bonus_misiones))?c.bonus_misiones.filter(function(x){ return typeof x==='string'&&x.trim(); }):[]; }
 function fidBonusSegunConfig(c){
   _fidBonusActivo=_panelRole==='admin'&&!!c&&c.loyalty_enabled===true&&c.bonus_stamps_enabled===true;
+  _fidPremioProdActivo=_panelRole==='admin'&&!!c&&c.loyalty_enabled===true&&c.premio_productos_enabled===true;
 }
 function fidNodo(tag, clase, texto){
   var n=document.createElement(tag); if(clase) n.className=clase; if(texto!=null) n.textContent=texto; return n;
@@ -3410,6 +3481,7 @@ function fidCargarConfig(){
       document.getElementById('fidCfgRef').checked=c.referidos_enabled===true;
       document.getElementById('fidCfgRefTxt').checked=c.referidos_texto_visible===true;
       FID_REF_CAMPOS.forEach(function(x){ document.getElementById(x[0]).value=c[x[1]]!=null?c[x[1]]:x[2]; });
+      document.getElementById('fidCfgPremioProd').checked=c.premio_productos_enabled===true;   // absent = off
       fidBonusSegunConfig(c);
     })
     .catch(function(){ fidCfgMsg('Error de red al cargar la configuración.'); });
@@ -3469,6 +3541,8 @@ function fidCfgCambios(){
     var v=Number(document.getElementById(x[0]).value);
     if(v!==(c[x[1]]!=null?Number(c[x[1]]):x[2])) out[x[1]]=v;
   });
+  var pp=document.getElementById('fidCfgPremioProd').checked;
+  if(pp!==(c.premio_productos_enabled===true)) out.premio_productos_enabled=pp;
   return out;
 }
 var FID_REF_CAMPOS=[['fidCfgRefSellos','referidos_sellos_padrino',2],['fidCfgRefMax','referidos_max_mes',3],['fidCfgMinPag','min_visitas_pagadas',1]];
@@ -3504,6 +3578,7 @@ function fidGuardarConfig(confirmar){
           if(e.campo==='club_avisos_push') return 'Se ofrece a los socios recibir avisos en el teléfono: días 30 y 60 del ciclo, los últimos días antes del plazo, la segunda oportunidad y el descuento por vencer. Máximo uno al día.';
           if(e.campo==='bonus_stamps_enabled') return 'Se encienden los sellos de misión: el administrador podrá dar 1 sello extra por tarjeta (pide su contraseña cada vez). Cuenta para completar la tarjeta, no para el monto del descuento.';
           if(e.campo==='referidos_enabled') return 'Se encienden los referidos: cada socio verá en su tarjeta un enlace para invitar a un amigo, y recibirá sellos cuando un cliente nuevo invitado pague su primera visita.';
+          if(e.campo==='premio_productos_enabled') return 'Se permite marcar el premio como usado en productos: el administrador lo hace en Fidelidad con su contraseña, el producto no se cobra ni da comisión, y el premio se usa completo, sin vuelto.';
           if(e.campo==='tier2_enabled') return 'Se activa el segundo escalón: quien complete la tarjeta después del plazo normal recibe el descuento menor. Cambia las reglas que ven los clientes.';
           return (nombres[e.campo]||e.campo)+' pasaría de '+e.anterior+'% a '+e.nuevo+'%.';
         });
