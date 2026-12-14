@@ -1288,6 +1288,14 @@
                 <div class="fid-h" style="margin-top:12px;font-size:13px">Premio en productos</div>
                 <label class="fid-check"><input type="checkbox" id="fidCfgPremioProd"> El administrador puede marcar el premio como usado en productos</label>
                 <div class="fid-muted" style="font-size:12px">El producto no se cobra ni pasa por caja, así que no da comisión. Se marca en Fidelidad, buscando al cliente, y pide tu contraseña. Se usa el premio completo en una sola vez: no hay vuelto. Se puede deshacer solo el mismo día. Conviene que el abogado revise el texto antes de ofrecerlo.</div>
+                <div class="fid-h" style="margin-top:12px;font-size:13px">Cambio de número</div>
+                <label class="fid-check"><input type="checkbox" id="fidCfgCambioNum"> Permitir pasar una tarjeta a un número nuevo (solo en el local, desde Fidelidad)</label>
+                <div class="fid-grid2">
+                  <label>Espera si ya no tiene su número anterior (días) <input class="fid-in" id="fidCfgCnEspera" type="number" min="1" max="60" step="1"></label>
+                  <label>Una vez cada (días) <input class="fid-in" id="fidCfgCnEntre" type="number" min="1" max="365" step="1"></label>
+                  <label>Plazo para deshacer; el número anterior queda reservado (días) <input class="fid-in" id="fidCfgCnReserva" type="number" min="1" max="365" step="1"></label>
+                </div>
+                <div class="fid-muted" style="font-size:12px">Es la misma tarjeta con otro número: los sellos y el descuento no se duplican. Con su número anterior, se confirma con un código a cada número. Sin él, lo aprueba un administrador con su contraseña, se avisa al número anterior y se aplica después de la espera; mientras tanto el descuento no se puede usar. Encendido, las reglas de la tarjeta explican cómo funciona: conviene que el abogado revise ese texto antes de encenderlo.</div>
               </div>
               <div class="adm-fid-col">
                 <div class="fid-h" style="margin-top:12px;font-size:13px">Tarjeta del cliente</div>
@@ -1613,6 +1621,11 @@
           <div class="fid-h">Códigos por enviar <span id="fidVerifCount" class="fid-badge">0</span></div>
           <p class="fid-p">Un cliente quiere abrir su tarjeta y debe confirmar que el número es suyo. Toca “Enviar código”: se abre WhatsApp con el mensaje listo para <b>su propio número</b>; envíalo desde el WhatsApp del local. Nunca digas el código en voz alta ni lo escribas tú en su teléfono.</p>
           <div id="fidVerif"></div>
+        </div>
+        <div class="fid-card fid-full" id="fidCnCard" style="display:none">
+          <div class="fid-h">Cambios de número <span id="fidCnCount" class="fid-badge">0</span></div>
+          <p class="fid-p">Un socio pasa su tarjeta a un número nuevo: es la misma tarjeta, con sus sellos y su descuento. Se empieza buscando al cliente y tocando “Cambiar número”. Los códigos se envían desde el WhatsApp del local y <b>el cliente los escribe él mismo</b>: nunca los leas en voz alta. Solo un administrador aprueba un cambio sin el número anterior o deshace uno hecho.</p>
+          <div id="fidCnList"></div>
         </div>
         <div class="fid-card">
           <div class="fid-h">Presencias de hoy <span id="fidPresentesCount" class="fid-badge">0</span></div>
@@ -2937,6 +2950,7 @@ function fidAplicarRol(){
   fidCargarAmbiguos();
   fidCargarVerificaciones();
   fidCargarReferidos();
+  fidCargarCambiosNumero();
   fidRefrescoProgramar();
   if(_panelRole==='admin'){ fidCargarConfig(); promoCargar(); }
 }
@@ -3062,7 +3076,7 @@ function fidBuscarInput(val){
               // Solo un socio con tarjeta puede registrar su llegada desde aquí (la ficha sin tarjeta no).
               var accion=(c.member_id&&st.inscrito)?'<button class="fid-btn ghost" type="button" data-mid="'+Number(c.member_id)+'" data-nombre="'+escAttr(c.nombre||'')+'" data-u4="'+escAttr(c.ultimos4||'')+'" onclick="fidLlegadaPorSocio(this.dataset.mid,this.dataset.nombre,this.dataset.u4)">Registrar llegada</button>':'';
               return '<div class="fid-row"><div class="fid-row-main"><b>'+escHtml(c.nombre||'')+'</b><div class="fid-muted">Tel. ••••'+escHtml(c.ultimos4)+'</div></div><div class="fid-row-act"><span class="fid-muted">'+tarjeta+'</span>'+accion+'</div></div>'
-                +'<div class="fid-premio-prod"></div><div class="fid-ref"></div><div class="fid-bonus"></div>';
+                +'<div class="fid-premio-prod"></div><div class="fid-cn"></div><div class="fid-ref"></div><div class="fid-bonus"></div>';
             }).join('');
             // Mission stamps: the history shows to admin and encargado; giving and voiding, only admin with the switch on.
             var cajas=out.querySelectorAll('.fid-bonus');
@@ -3071,6 +3085,9 @@ function fidBuscarInput(val){
             // Reward used on products: mark it (admin, switch on) and, the same day, undo a mistaken mark.
             var pps=out.querySelectorAll('.fid-premio-prod');
             j.clientes.forEach(function(c,i){ var st=(e.estado&&e.estado[c.cliente_id])||{}; if(c.member_id&&st.inscrito) fidPremioProdBloque(pps[i], c, st); });
+            // Phone number change: the button, for admin and encargado, with the switch on.
+            var cns=out.querySelectorAll('.fid-cn');
+            j.clientes.forEach(function(c,i){ var st=(e.estado&&e.estado[c.cliente_id])||{}; if(c.member_id&&st.inscrito) fidCnBloque(cns[i], c); });
             var refs=out.querySelectorAll('.fid-ref');
             j.clientes.forEach(function(c,i){ var st=(e.estado&&e.estado[c.cliente_id])||{}; if(c.member_id&&st.inscrito) fidRefBloque(refs[i], c); });
           });
@@ -3237,6 +3254,7 @@ function fidBonusSegunConfig(c){
   _fidBonusActivo=_panelRole==='admin'&&!!c&&c.loyalty_enabled===true&&c.bonus_stamps_enabled===true;
   _fidPremioProdActivo=_panelRole==='admin'&&!!c&&c.loyalty_enabled===true&&c.premio_productos_enabled===true;
 }
+var _fidCnActivo=false;   // from GET cambios-numero (admin and encargado): the "Cambiar número" button shows only with it on
 function fidNodo(tag, clase, texto){
   var n=document.createElement(tag); if(clase) n.className=clase; if(texto!=null) n.textContent=texto; return n;
 }
@@ -3482,6 +3500,8 @@ function fidCargarConfig(){
       document.getElementById('fidCfgRefTxt').checked=c.referidos_texto_visible===true;
       FID_REF_CAMPOS.forEach(function(x){ document.getElementById(x[0]).value=c[x[1]]!=null?c[x[1]]:x[2]; });
       document.getElementById('fidCfgPremioProd').checked=c.premio_productos_enabled===true;   // absent = off
+      document.getElementById('fidCfgCambioNum').checked=c.cambio_numero_enabled===true;     // absent = off
+      FID_CN_CAMPOS.forEach(function(x){ document.getElementById(x[0]).value=c[x[1]]!=null?c[x[1]]:x[2]; });
       fidBonusSegunConfig(c);
     })
     .catch(function(){ fidCfgMsg('Error de red al cargar la configuración.'); });
@@ -3543,8 +3563,15 @@ function fidCfgCambios(){
   });
   var pp=document.getElementById('fidCfgPremioProd').checked;
   if(pp!==(c.premio_productos_enabled===true)) out.premio_productos_enabled=pp;
+  var cn=document.getElementById('fidCfgCambioNum').checked;
+  if(cn!==(c.cambio_numero_enabled===true)) out.cambio_numero_enabled=cn;
+  FID_CN_CAMPOS.forEach(function(x){
+    var v=Number(document.getElementById(x[0]).value);
+    if(v!==(c[x[1]]!=null?Number(c[x[1]]):x[2])) out[x[1]]=v;
+  });
   return out;
 }
+var FID_CN_CAMPOS=[['fidCfgCnEspera','cambio_numero_espera_dias',7],['fidCfgCnEntre','cambio_numero_entre_dias',90],['fidCfgCnReserva','cambio_numero_reserva_dias',30]];
 var FID_REF_CAMPOS=[['fidCfgRefSellos','referidos_sellos_padrino',2],['fidCfgRefMax','referidos_max_mes',3],['fidCfgMinPag','min_visitas_pagadas',1]];
 function fidGuardarConfig(confirmar){
   var cambios=fidCfgCambios();
@@ -3560,6 +3587,7 @@ function fidGuardarConfig(confirmar){
         _fidUltimoAnterior=j.anterior;
         fidBonusSegunConfig(j.config);
         fidCargarReferidos();
+        fidCargarCambiosNumero();
         fidQrFijoPintar(j.config);
         fidAvisosResumen();
         promoCargar();
@@ -3578,6 +3606,7 @@ function fidGuardarConfig(confirmar){
           if(e.campo==='club_avisos_push') return 'Se ofrece a los socios recibir avisos en el teléfono: días 30 y 60 del ciclo, los últimos días antes del plazo, la segunda oportunidad y el descuento por vencer. Máximo uno al día.';
           if(e.campo==='bonus_stamps_enabled') return 'Se encienden los sellos de misión: el administrador podrá dar 1 sello extra por tarjeta (pide su contraseña cada vez). Cuenta para completar la tarjeta, no para el monto del descuento.';
           if(e.campo==='referidos_enabled') return 'Se encienden los referidos: cada socio verá en su tarjeta un enlace para invitar a un amigo, y recibirá sellos cuando un cliente nuevo invitado pague su primera visita.';
+          if(e.campo==='cambio_numero_enabled') return 'Se permite pasar una tarjeta a un número nuevo, solo en el local: con el número anterior se confirma con un código a cada número; sin él, lo aprueba un administrador y se aplica después de la espera. Las reglas de la tarjeta pasan a explicarlo.';
           if(e.campo==='premio_productos_enabled') return 'Se permite marcar el premio como usado en productos: el administrador lo hace en Fidelidad con su contraseña, el producto no se cobra ni da comisión, y el premio se usa completo, sin vuelto.';
           if(e.campo==='tier2_enabled') return 'Se activa el segundo escalón: quien complete la tarjeta después del plazo normal recibe el descuento menor. Cambia las reglas que ven los clientes.';
           return (nombres[e.campo]||e.campo)+' pasaría de '+e.anterior+'% a '+e.nuevo+'%.';
@@ -4167,6 +4196,217 @@ function fidEnviarCodigo(id){
     .catch(function(){ if(w) w.close(); toast('Error de red: no se preparó el código.'); });
 }
 
+// ── Cambio de número (services/loyalty/cambioNumero.js en la API) ───────────────────────────────────────────────────
+// La misma tarjeta pasa a otro número. Con el número anterior: un código a cada número, enviados desde el WhatsApp del local y
+// escritos por el propio cliente. Sin él: lo aprueba un administrador con su contraseña, se avisa al número anterior y se aplica
+// después de la espera. Nombres siempre con textContent; de los teléfonos, solo los últimos 4 dígitos.
+var FID_CN_ESTADOS={codigos:'Esperando los dos códigos',por_aprobar:'Sin el número anterior: falta que un administrador lo apruebe',en_espera:'Aprobado: se aplica sola al terminar la espera',aplicado:'Hecho',deshecho:'Deshecho',anulado:'Anulado',bloqueado:'Bloqueado: demasiados códigos incorrectos',vencido:'Venció sin terminarse'};
+var FID_CN_MOTIVOS={numero_de_otro_socio:'el número nuevo ya tenía su tarjeta',numero_reservado:'el número nuevo estaba reservado',numero_en_otra_ficha:'el número nuevo estaba en la ficha de otro cliente',numero_cambio:'el número de la tarjeta cambió',cambio_reciente:'la tarjeta cambió de número hace poco',numero_en_tramite:'el número nuevo estaba en otro cambio',tiempo:'pasó el tiempo'};
+function fidCnFecha(ts){ return ts?fidFecha(String(ts).slice(0,10)):''; }
+function fidCnError(j, porDefecto){
+  if(!j) return porDefecto;
+  var t=j.detalle||porDefecto;
+  if(j.desde) t+=' Desde el '+fidFecha(j.desde)+'.';
+  if(j.quedan!=null&&j.error==='codigos_incorrectos') t+=' Quedan '+j.quedan+' intento'+(j.quedan===1?'':'s')+'.';
+  return t;
+}
+function fidCargarCambiosNumero(){
+  var card=document.getElementById('fidCnCard'), lista=document.getElementById('fidCnList');
+  if(!card||!lista||!(_panelRole==='admin'||_panelRole==='encargado')) return;
+  fetch(fidApi()+'cambios-numero',{headers:getAuthHeaders()})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ _fidCnActivo=false; card.style.display='none'; return; }
+      _fidCnActivo=j.activo===true;
+      var filas=j.cambios||[];
+      card.style.display=(_fidCnActivo||filas.length)?'':'none';
+      var abiertos=filas.filter(function(f){ return f.estado==='codigos'||f.estado==='por_aprobar'||f.estado==='en_espera'; }).length;
+      document.getElementById('fidCnCount').textContent=String(abiertos);
+      lista.textContent='';
+      if(!filas.length){ lista.appendChild(fidNodo('div','fid-vac','No hay cambios de número.')); return; }
+      filas.forEach(function(f){ lista.appendChild(fidCnFila(f, j.dias||{})); });
+    })
+    .catch(function(){ card.style.display='none'; });
+}
+function fidCnFila(f, dias){
+  var fila=fidNodo('div','fid-row');
+  var main=fidNodo('div','fid-row-main');
+  main.appendChild(fidNodo('b',null,(f.nombre||'Socio')+' · ••••'+(f.anterior4||'')+' → ••••'+(f.nuevo4||'')));
+  var det=(FID_CN_ESTADOS[f.estado]||f.estado);
+  if(f.estado==='en_espera'&&f.aplicar_desde) det+=' el '+fidCnFecha(f.aplicar_desde)+'. Mientras tanto, el descuento no se puede usar';
+  if(f.estado==='aplicado'&&f.aplicado_en) det+=' el '+fidCnFecha(f.aplicado_en);
+  if((f.estado==='anulado'||f.estado==='vencido')&&f.motivo&&FID_CN_MOTIVOS[f.motivo]) det+=': '+FID_CN_MOTIVOS[f.motivo];
+  main.appendChild(fidNodo('div','fid-muted',det+'.'));
+  var quien='Pidió '+(f.pedido_por||'')+' el '+fidCnFecha(f.creado_en)+(f.caso==='sin_numero'?' · sin el número anterior':' · con el número anterior');
+  if(f.aprobado_por) quien+=' · aprobó '+f.aprobado_por;
+  if(f.cerrado_por&&(f.estado==='anulado'||f.estado==='deshecho')) quien+=' · '+(f.estado==='deshecho'?'deshizo ':'anuló ')+f.cerrado_por;
+  main.appendChild(fidNodo('div','fid-muted',quien));
+  fila.appendChild(main);
+  var act=fidNodo('div','fid-row-act');
+  var boton=function(texto, fn, ghost){ var b=fidNodo('button','fid-btn'+(ghost?' ghost':''),texto); b.type='button'; b.addEventListener('click',function(){ fn(b); }); act.appendChild(b); return b; };
+  var nombre=f.nombre||'Socio';
+  if(f.estado==='codigos'&&_fidCnActivo) boton('Seguir con los códigos',function(){ fidCnCodigosDialogo(f.id, nombre, f.anterior4, f.nuevo4); });
+  if(f.estado==='por_aprobar'&&_panelRole==='admin') boton('Aprobar',function(){ fidCnClaveDialogo('aprobar', f, dias); });
+  if(f.estado==='en_espera') boton('Avisar otra vez al número anterior',function(b){ fidCnAviso(f.id, b); }, true);
+  if(f.estado==='codigos'||f.estado==='por_aprobar'||f.estado==='en_espera') boton('Anular',function(b){ fidCnAnular(f, b); }, true);
+  if(f.estado==='aplicado'&&f.puede_deshacer&&_panelRole==='admin') boton('Deshacer',function(){ fidCnClaveDialogo('deshacer', f, dias); }, true);
+  fila.appendChild(act);
+  return fila;
+}
+function fidCnRefrescar(){ fidCargarCambiosNumero(); fidBonusRefrescar(); }
+// In the client search: "Cambiar número" for a member with a card, switch on (admin and encargado; the server checks again).
+function fidCnBloque(caja, cliente){
+  if(!_fidCnActivo||!caja) return;
+  var b=fidNodo('button','fid-btn ghost','Cambiar número'); b.type='button';
+  b.addEventListener('click',function(){ fidCnIniciarDialogo(cliente.member_id, cliente.nombre||'', cliente.ultimos4||''); });
+  caja.appendChild(b);
+}
+function fidCnIniciarDialogo(memberId, nombre, u4){
+  var contenido='<form onsubmit="return false">'
+    +'<div class="fid-muted" id="fidCnQuien" style="margin-bottom:10px"></div>'
+    +'<label style="display:block;margin-bottom:10px">Número nuevo (celular de Chile) <input class="fid-in" id="fidCnTel" type="tel" inputmode="tel" autocomplete="off" placeholder="9 1234 5678"></label>'
+    +'<div style="font-size:14px;font-weight:600;margin-bottom:2px">¿El cliente tiene aquí el teléfono con su número anterior?</div>'
+    +fidOpcion('fidCnCaso','con_numero','Sí: se confirma ahora con un código a cada número.',true)
+    +fidOpcion('fidCnCaso','sin_numero','No, ya no lo tiene: un administrador lo aprueba, se avisa al número anterior y se aplica después de la espera. Mientras tanto el descuento no se puede usar.',false)
+    +'<div class="fid-muted" style="font-size:12px;margin-top:6px">Los sellos y el descuento siguen siendo los mismos: no se duplican ni se juntan con otra tarjeta.</div>'
+    +'<div id="fidCnMsg" role="alert" style="margin-top:8px;font-size:14px;color:#a12622"></div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidCnOk" type="button">Seguir</button><button class="fid-btn ghost" id="fidCnNo" type="button">Cancelar</button></div></form>';
+  var m=fidModalAbrir('Cambiar número', contenido);
+  var el=function(q){ return m.el.querySelector(q); };
+  el('#fidCnQuien').textContent=nombre+' · ahora ••••'+u4;
+  el('#fidCnNo').addEventListener('click',function(){ m.cerrar(null); });
+  el('#fidCnOk').addEventListener('click',function(){
+    var tel=String(el('#fidCnTel').value||'').trim(), msg=el('#fidCnMsg'), ok=el('#fidCnOk');
+    var caso=(m.el.querySelector('input[name="fidCnCaso"]:checked')||{}).value;
+    if(tel.replace(/\D/g,'').length<8){ msg.textContent='Escribe el número nuevo completo.'; return; }
+    msg.textContent=''; ok.disabled=true;
+    fetch(fidApi()+'miembros/'+encodeURIComponent(memberId)+'/cambio-numero',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({telefono:tel,caso:caso})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        ok.disabled=false;
+        if(!j.ok){ msg.textContent=fidCnError(j,'No se pudo empezar el cambio.'); return; }
+        m.cerrar(true);
+        fidCargarCambiosNumero();
+        var u4n=tel.replace(/\D/g,'').slice(-4);
+        if(caso==='con_numero') fidCnCodigosDialogo(j.cambio.id, nombre, u4, u4n);
+        else toast('Pedido registrado. Un administrador debe aprobarlo en “Cambios de número”.');
+      })
+      .catch(function(){ ok.disabled=false; msg.textContent='Error de red: revisa en “Cambios de número” si quedó registrado antes de repetir.'; });
+  });
+}
+// The two codes: each "Enviar código" opens WhatsApp with the message ready for THAT number (the server builds the link from the
+// request, never from what is typed here). The client types both codes in.
+function fidCnCodigosDialogo(id, nombre, u4ant, u4nuevo){
+  var lado=function(cual, texto){ return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0"><span>'+texto+'</span><button class="fid-btn ghost" type="button" data-lado="'+cual+'">Enviar código</button></div>'; };
+  var contenido='<form onsubmit="return false">'
+    +'<div class="fid-muted" id="fidCnQuien" style="margin-bottom:8px"></div>'
+    +lado('anterior','Número anterior <b>••••'+fidEsc2(u4ant||'')+'</b>')
+    +lado('nuevo','Número nuevo <b>••••'+fidEsc2(u4nuevo||'')+'</b>')
+    +'<p class="fid-p" style="margin:10px 0">Se abre WhatsApp con el mensaje listo: envíalo desde el WhatsApp del local. Después pásale el panel al cliente para que <b>él mismo</b> escriba los dos códigos. Los códigos duran 30 minutos.</p>'
+    +'<label style="display:block;margin-bottom:8px">Código que llegó al número anterior <input class="fid-in" id="fidCnCodAnt" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>'
+    +'<label style="display:block">Código que llegó al número nuevo <input class="fid-in" id="fidCnCodNue" inputmode="numeric" autocomplete="off" maxlength="6"></label>'
+    +'<div id="fidCnMsg" role="alert" style="margin-top:8px;font-size:14px;color:#a12622"></div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidCnOk" type="button">Cambiar número</button><button class="fid-btn ghost" id="fidCnNo" type="button">Cerrar</button></div></form>';
+  var m=fidModalAbrir('Confirmar el cambio de número', contenido);
+  var el=function(q){ return m.el.querySelector(q); };
+  el('#fidCnQuien').textContent=nombre;
+  el('#fidCnNo').addEventListener('click',function(){ m.cerrar(null); });
+  Array.prototype.forEach.call(m.el.querySelectorAll('button[data-lado]'),function(b){
+    b.addEventListener('click',function(){
+      var w=window.open('about:blank','_blank');   // at once, so the popup blocker lets it through
+      b.disabled=true;
+      fetch(fidApi()+'cambios-numero/'+encodeURIComponent(id)+'/codigo',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({lado:b.getAttribute('data-lado')})})
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          b.disabled=false;
+          if(!j.ok){ if(w) w.close(); el('#fidCnMsg').textContent=fidCnError(j,'No se pudo preparar el código.'); fidCargarCambiosNumero(); return; }
+          if(w) w.location=j.url; else window.open(j.url,'_blank');
+          b.textContent='Enviar otro código'; el('#fidCnMsg').textContent='';
+          toast('WhatsApp abierto: envía el mensaje desde el WhatsApp del local.');
+        })
+        .catch(function(){ b.disabled=false; if(w) w.close(); el('#fidCnMsg').textContent='Error de red: no se preparó el código.'; });
+    });
+  });
+  el('#fidCnOk').addEventListener('click',function(){
+    var a=el('#fidCnCodAnt'), n=el('#fidCnCodNue'), msg=el('#fidCnMsg'), ok=el('#fidCnOk');
+    var ca=String(a.value||'').replace(/\D/g,''), cn=String(n.value||'').replace(/\D/g,'');
+    if(ca.length!==6||cn.length!==6){ msg.textContent='Faltan los dos códigos de 6 dígitos.'; return; }
+    msg.textContent=''; ok.disabled=true;
+    fetch(fidApi()+'cambios-numero/'+encodeURIComponent(id)+'/confirmar',{method:'POST',headers:getJsonAuthHeaders(),body:JSON.stringify({codigo_anterior:ca,codigo_nuevo:cn})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        ok.disabled=false;
+        if(!j.ok){ a.value=''; n.value=''; msg.textContent=fidCnError(j,'No se pudo confirmar.'); if(j.error!=='codigos_incorrectos') fidCargarCambiosNumero(); return; }
+        m.cerrar(true);
+        toast('Listo: la tarjeta de '+nombre+' quedó con el número nuevo.');
+        fidCnRefrescar();
+      })
+      .catch(function(){ ok.disabled=false; msg.textContent='Error de red: revisa en “Cambios de número” si quedó hecho antes de repetir.'; });
+  });
+}
+// Admin only, with the panel password: approve a lost-number change (opens the notice to the OLD number) or undo an applied one.
+function fidCnClaveDialogo(modo, f, dias){
+  var aprobar=modo==='aprobar';
+  var espera=Number(dias.espera)||7, reserva=Number(dias.reserva)||30;
+  var explica=aprobar
+    ?'Revisa que sea el mismo cliente. Al aprobar se abre WhatsApp con un aviso para el número anterior (••••'+fidEsc2(f.anterior4||'')+'): envíalo desde el WhatsApp del local. El cambio se aplica solo en '+espera+' día'+(espera===1?'':'s')+' si nadie lo objeta; mientras tanto el descuento no se puede usar. Si alguien reclama, anúlalo.'
+    :'La tarjeta vuelve al número anterior (••••'+fidEsc2(f.anterior4||'')+'), con su ficha y sus sellos. Se puede deshacer hasta '+reserva+' días después del cambio, y solo si el número anterior sigue libre.';
+  var contenido='<form onsubmit="return false">'
+    +'<input id="fidCnUsuario" name="username" type="text" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">'
+    +'<div class="fid-muted" id="fidCnQuien" style="margin-bottom:8px"></div>'
+    +'<p class="fid-p" style="margin:0 0 10px">'+explica+'</p>'
+    +'<label style="display:block">Tu contraseña del panel <input class="fid-in" id="fidCnClave" name="password" type="password" autocomplete="current-password"></label>'
+    +'<div id="fidCnMsg" role="alert" style="margin-top:8px;font-size:14px;color:#a12622"></div>'
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidCnOk" type="button">'+(aprobar?'Aprobar y avisar':'Deshacer el cambio')+'</button><button class="fid-btn ghost" id="fidCnNo" type="button">Cancelar</button></div></form>';
+  var m=fidModalAbrir(aprobar?'Aprobar cambio de número':'Deshacer cambio de número', contenido);
+  var el=function(q){ return m.el.querySelector(q); };
+  el('#fidCnQuien').textContent=(f.nombre||'Socio')+' · ••••'+(f.anterior4||'')+' → ••••'+(f.nuevo4||'');
+  el('#fidCnUsuario').value=(sesionDatos(sesionToken())||{}).email||'';
+  el('#fidCnNo').addEventListener('click',function(){ m.cerrar(null); });
+  el('#fidCnOk').addEventListener('click',function(){
+    var clave=el('#fidCnClave'), msg=el('#fidCnMsg'), ok=el('#fidCnOk');
+    if(!clave.value){ msg.textContent='Escribe tu contraseña del panel.'; return; }
+    var w=aprobar?window.open('about:blank','_blank'):null;
+    var body=JSON.stringify({password:clave.value});
+    clave.value=''; msg.textContent=''; ok.disabled=true;
+    fetch(fidApi()+'cambios-numero/'+encodeURIComponent(f.id)+'/'+(aprobar?'aprobar':'deshacer'),{method:'POST',headers:getJsonAuthHeaders(),body:body})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        ok.disabled=false;
+        if(!j.ok){ if(w) w.close(); msg.textContent=fidCnError(j,'No se pudo guardar.'); return; }
+        m.cerrar(true);
+        if(aprobar){ if(w) w.location=j.url; else window.open(j.url,'_blank'); toast('Aprobado: se aplica el '+fidFecha(j.fecha)+'. Envía el aviso desde el WhatsApp del local.'); }
+        else toast('Deshecho: la tarjeta volvió al número anterior.');
+        fidCnRefrescar();
+      })
+      .catch(function(){ ok.disabled=false; if(w) w.close(); msg.textContent='Error de red: revisa en “Cambios de número” si quedó guardado antes de repetir.'; });
+  });
+}
+function fidCnAviso(id, b){
+  var w=window.open('about:blank','_blank'); b.disabled=true;
+  fetch(fidApi()+'cambios-numero/'+encodeURIComponent(id)+'/aviso',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      b.disabled=false;
+      if(!j.ok){ if(w) w.close(); toast(fidCnError(j,'No se pudo preparar el aviso.')); fidCargarCambiosNumero(); return; }
+      if(w) w.location=j.url; else window.open(j.url,'_blank');
+      toast('WhatsApp abierto: envía el aviso desde el WhatsApp del local.');
+    })
+    .catch(function(){ b.disabled=false; if(w) w.close(); toast('Error de red: no se preparó el aviso.'); });
+}
+function fidCnAnular(f, b){
+  if(!confirm('¿Anular el cambio de número de '+(f.nombre||'este socio')+'?\nLa tarjeta sigue con su número actual (••••'+(f.anterior4||'')+'). Queda registrado quién lo anuló.')) return;
+  b.disabled=true;
+  fetch(fidApi()+'cambios-numero/'+encodeURIComponent(f.id)+'/anular',{method:'POST',headers:getJsonAuthHeaders(),body:'{}'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.ok){ b.disabled=false; toast(fidCnError(j,'No se pudo anular.')); fidCargarCambiosNumero(); return; }
+      toast('Cambio de número anulado.');
+      fidCnRefrescar();
+    })
+    .catch(function(){ b.disabled=false; toast('Error de red: no se anuló.'); });
+}
+
 // Cada 60 s mientras se mira la pestaña Fidelidad: llegadas, historial y socios por resolver.
 var _fidRefrescoTimer=null;
 function fidRefrescoProgramar(){
@@ -4175,7 +4415,7 @@ function fidRefrescoProgramar(){
     var p=document.getElementById('pFid');
     if(!p||!p.classList.contains('on')||document.visibilityState!=='visible') return;
     if(!sessionStorage.getItem('panelJwt')||!(_panelRole==='admin'||_panelRole==='encargado')) return;
-    fidCargarPresentes(); fidCargarHistorial(); fidCargarAmbiguos();
+    fidCargarPresentes(); fidCargarHistorial(); fidCargarAmbiguos(); fidCargarCambiosNumero();
   },60000);
 }
 function fidManualVerificar(){
