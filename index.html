@@ -1236,6 +1236,7 @@
           <button type="button" data-ir="admSecProds" onclick="admIr('admSecProds')">Productos</button>
           <button type="button" data-ir="admSecAmen" onclick="admIr('admSecAmen')">Amenities</button>
           <button type="button" data-ir="admSecPron" onclick="admIr('admSecPron')">Pronunciación</button>
+          <button type="button" data-ir="admSecWidget" id="admIrWidget" style="display:none" onclick="admIr('admSecWidget')">Widget</button>
         </nav>
         <div class="adm-body">
 
@@ -1486,6 +1487,15 @@
                 <input id="pronPrueba" type="text" placeholder="Frase de prueba (ej. Steven te está esperando.)" style="padding:6px 8px;font-size:13px;min-width:260px">
                 <button onclick="escucharPronPrueba()">▶ Escuchar</button>
               </div>
+            </div>
+
+            <!-- Widget del teléfono (solo admin; el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
+            <div class="s1-29" id="admSecWidget" style="display:none;margin-bottom:18px">
+              <div class="staff-section-hdr">
+                <span>Widget del teléfono</span>
+                <span class="staff-note">Cortes, facturación y barberos en la pantalla de inicio</span>
+              </div>
+              <div id="staffWidget"></div>
             </div>
 
             </div>
@@ -11370,6 +11380,50 @@ function renderStaffPanel(){
   renderSeguro('staffProds', renderStaffProds, renderStaffProds);
   renderSeguro('staffPeriodos', renderStaffPeriodos, renderStaffPeriodos);
   renderSeguro('staffMeta', renderStaffMeta, renderStaffMeta);
+  renderSeguro('staffWidget', renderStaffWidget, renderStaffWidget);
+}
+
+// ── Administración: Widget del teléfono (GET/PATCH /api/v2/widget/config, DELETE /api/v2/widget/telefonos/:id) ──
+// The switch of the local and the phones that show the widget. A phone is added in the App (admin → Resumen); here it is only removed.
+function renderStaffWidget(){
+  var el=document.getElementById('staffWidget'), caja=document.getElementById('admSecWidget'), ir=document.getElementById('admIrWidget');
+  if(!el||!caja) return;
+  var ver=function(v){ caja.style.display=v?'':'none'; if(ir) ir.style.display=v?'':'none'; };
+  if(!API_URL||_panelRole!=='admin'){ ver(false); return; }
+  fetch(API_URL+'/api/v2/widget/config',{headers:getAuthHeaders(),cache:'no-store'}).then(function(r){
+    if(r.status===404){ ver(false); return; }   // the server does not have it yet
+    return r.json().then(function(j){
+      ver(true);
+      if(!r.ok||!j.ok) return _staffSeccionError(el,'No se pudo cargar el widget del teléfono.','renderStaffWidget',r.status);
+      _dibujarStaffWidget(el,j);
+    });
+  }).catch(function(e){ ver(true); _staffSeccionError(el,'No se pudo cargar el widget del teléfono.','renderStaffWidget',e); });
+}
+function _dibujarStaffWidget(el,j){
+  var cuando=function(f){ var d=new Date(f); return isNaN(d)?'sin uso':d.toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); };
+  var tel=Array.isArray(j.telefonos)?j.telefonos:[];
+  var h='<label class="fid-check"><input type="checkbox" '+(j.enabled===true?'checked':'')+' onchange="staffWidgetCambiar(this)"> Permitir el widget en teléfonos del administrador</label>'
+    +'<div class="staff-note" style="margin:0 0 8px">Se activa en la app, en Resumen. Solo muestra datos, no permite cambiar nada.</div>';
+  h+=tel.map(function(t){
+    return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)">'
+      +'<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;overflow-wrap:anywhere">'+escHtml(t.device_label)+'</div>'
+      +'<div class="staff-note">Agregado '+escHtml(cuando(t.created_at))+' · último uso '+escHtml(t.last_used_at?cuando(t.last_used_at):'todavía no')+'</div></div>'
+      +'<button class="staff-action-btn deactivate" onclick="staffWidgetQuitar('+(parseInt(t.id,10)||0)+')">Quitar</button></div>';
+  }).join('')||'<div class="staff-note">Ningún teléfono tiene el widget.</div>';
+  el.innerHTML=h;
+}
+function staffWidgetCambiar(chk){
+  var v=chk.checked; chk.disabled=true;
+  fetch(API_URL+'/api/v2/widget/config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({enabled:v})})
+    .then(function(r){ return r.json().then(function(j){ if(!r.ok||!j.ok) throw new Error(j.error||r.status); }); })
+    .then(function(){ toast(v?'Widget permitido':'Widget apagado en todos los teléfonos'); renderStaffWidget(); })
+    .catch(function(){ chk.checked=!v; chk.disabled=false; toast('No se guardó. Intenta de nuevo.'); });
+}
+function staffWidgetQuitar(id){
+  if(!confirm('¿Quitar el widget de ese teléfono? Dejará de mostrar los datos del local.')) return;
+  fetch(API_URL+'/api/v2/widget/telefonos/'+id,{method:'DELETE',headers:getAuthHeaders()})
+    .then(function(r){ if(!r.ok&&r.status!==404) throw new Error(r.status); toast('Teléfono quitado'); renderStaffWidget(); })
+    .catch(function(){ toast('No se quitó. Intenta de nuevo.'); });
 }
 
 function escAttr(s){ return escHtml(s); }
