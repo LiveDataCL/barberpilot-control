@@ -1236,6 +1236,7 @@
           <button type="button" data-ir="admSecProds" onclick="admIr('admSecProds')">Productos</button>
           <button type="button" data-ir="admSecAmen" onclick="admIr('admSecAmen')">Amenities</button>
           <button type="button" data-ir="admSecPron" onclick="admIr('admSecPron')">Pronunciación</button>
+          <button type="button" data-ir="admSecCons" id="admIrCons" style="display:none" onclick="admIr('admSecCons')">Consumibles</button>
           <button type="button" data-ir="admSecWidget" id="admIrWidget" style="display:none" onclick="admIr('admSecWidget')">Widget</button>
         </nav>
         <div class="adm-body">
@@ -1489,6 +1490,15 @@
               </div>
             </div>
 
+            <!-- Consumibles (consumibles-panel.js; solo admin, el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
+            <div class="s1-29" id="admSecCons" style="display:none;margin-bottom:18px">
+              <div class="staff-section-hdr">
+                <span>Consumibles</span>
+                <span class="staff-note">Lo que entregas a cada barbero y cuánto le rinde</span>
+              </div>
+              <div id="staffCons"></div>
+            </div>
+
             <!-- Widget del teléfono (solo admin; el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
             <div class="s1-29" id="admSecWidget" style="display:none;margin-bottom:18px">
               <div class="staff-section-hdr">
@@ -1507,6 +1517,20 @@
         </div>
       </div>
     </div>
+    <style id="admConsCss">
+      .cons-form{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+      .cons-form .staff-input{flex:1 1 150px;min-width:0}
+      .cons-item{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;min-height:44px;padding:6px 0;border-top:1px solid var(--border)}
+      .cons-nom{flex:1 1 160px;min-width:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+      .cons-queda{display:flex;align-items:center;gap:6px;font-size:12px;min-height:32px}
+      .cons-item .cons-cant{flex:0 0 72px;width:72px}
+      .cons-tit{font-size:13px;font-weight:700;margin-bottom:6px}
+      .cons-scroll{overflow-x:auto}
+      .cons-tabla{width:100%;border-collapse:collapse;font-size:13px}
+      .cons-tabla th{text-align:left;font-size:12px;font-weight:600;color:var(--text3);padding:4px 10px 6px 0}
+      .cons-tabla td{padding:8px 10px 8px 0;border-top:1px solid var(--border);vertical-align:top}
+      .cons-alerta{color:#92400e;font-weight:700}
+    </style>
     <style id="admLayoutCss">
       /* Administración: layout only (same fields, same behavior). Uses the full width: the Fidelidad settings in up to 3 columns,
          the other sections in 2 columns on a wide pane, one column on a narrow pane or a phone. Sizes follow the pane's own width
@@ -1754,6 +1778,7 @@
 <script src="texto-seguro.js"></script>
 <script src="reportes-api.js"></script>
 <script src="conducta-diaria.js"></script>
+<script src="consumibles-panel.js"></script>
 <script src="evaluacion-individual.js"></script>
 <script>
 // ═══ DEPLOYMENT CONFIG (config.js): API URL, business name, address, locale, time zone. One file per deployment; nothing of another business is a default in this code.
@@ -11381,6 +11406,7 @@ function renderStaffPanel(){
   renderSeguro('staffPeriodos', renderStaffPeriodos, renderStaffPeriodos);
   renderSeguro('staffMeta', renderStaffMeta, renderStaffMeta);
   renderSeguro('staffWidget', renderStaffWidget, renderStaffWidget);
+  renderSeguro('staffCons', renderStaffConsumibles, renderStaffConsumibles);
 }
 
 // ── Administración: Widget del teléfono (GET/PATCH /api/v2/widget/config, DELETE /api/v2/widget/telefonos/:id) ──
