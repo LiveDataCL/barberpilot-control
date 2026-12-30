@@ -1478,7 +1478,7 @@
             <div class="s1-29" id="admSecImpresion" style="display:none;margin-bottom:18px">
               <div class="staff-section-hdr">
                 <span>Impresión de tickets</span>
-                <span class="staff-note">Para todo el local</span>
+                <span class="staff-note">Para todo el local o por barbero</span>
               </div>
               <div id="staffImpresion"></div>
             </div>
@@ -3816,7 +3816,7 @@ function fidResumenCierre(d, alCerrar){
     +f('TOTAL A COBRAR','$'+fmt(total),true)
     +'<div class="fid-muted" style="margin-top:8px">Barbero recibe $'+fmt(d.bbTotal+d.propina)+(d.propina>0?' (incluye propina)':'')+'. Negocio retiene $'+fmt(d.negTotal)+'.'
     +(d.descuento>0?' La comisión se calcula sobre el precio de $'+fmt(d.precio)+'.':'')+'</div>'
-    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidResumenOk" type="button">'+(impresionActiva()?'Cerrar servicio y generar ticket':'Cerrar servicio')+'</button><button class="fid-btn ghost" id="fidResumenNo" type="button">Cancelar</button></div>';
+    +'<div class="fid-act" style="margin-top:12px"><button class="fid-btn" id="fidResumenOk" type="button">'+(imprimeTicketDe(d.bid)?'Cerrar servicio y generar ticket':'Cerrar servicio')+'</button><button class="fid-btn ghost" id="fidResumenNo" type="button">Cancelar</button></div>';
   var m=fidModalAbrir('Resumen del servicio', contenido, function(v){ alCerrar(v===true); });
   m.el.querySelector('#fidResumenOk').addEventListener('click',function(){ m.cerrar(true); });
   m.el.querySelector('#fidResumenNo').addEventListener('click',function(){ m.cerrar(null); });
@@ -4670,7 +4670,7 @@ function registrarProducto(){
     +'Total:     $'+fmt(total)+'\n\n'
     +'Barbero recibe: $'+fmt(bb)+'\n'
     +'Negocio retiene: $'+fmt(neg)+'\n'
-    +(impresionActiva()?'Confirmar y generar ticket?':'¿Confirmar?');
+    +(imprimeTicketDe(b?b.id:'none')?'Confirmar y generar ticket?':'¿Confirmar?');
   if(!window.confirm(msg))return;
   var now=new Date();
   var r={
@@ -4762,7 +4762,7 @@ function recalcPropina(){
 
 function selB(el){
   var all=document.querySelectorAll('.bbtn');for(var i=0;i<all.length;i++)all[i].classList.remove('on');
-  el.classList.add('on');sel.b=el.dataset.id;updPrev();chkBtn();
+  el.classList.add('on');sel.b=el.dataset.id;updPrev();chkBtn();impresionEtiquetas();
 }
 function selS(el){
   var all=document.querySelectorAll('.sitem');for(var i=0;i<all.length;i++)all[i].classList.remove('on');
@@ -4827,7 +4827,7 @@ function _registrarVenta(otroCliente){
     +(propina>0?'Propina:   $'+fmt(propina)+'\n':'')
     +'\n'
     +'→ Barbero recibe: $'+fmt(bb)+(propina>0?' + propina $'+fmt(propina)+' = $'+fmt(bb+propina):'')+'\n'
-    +(impresionActiva()?'¿Confirmar y generar ticket?':'¿Confirmar?');
+    +(imprimeTicketDe(b.id)?'¿Confirmar y generar ticket?':'¿Confirmar?');
 
   if(!window.confirm(msg))return;
 
@@ -4873,6 +4873,7 @@ function _registrarVenta(otroCliente){
 
 function resetForm(){
   sel={b:null,s:null,p:null,propina:0,propinaTipo:'0'};
+  impresionEtiquetas();
   // Limpiar UI propina
   var all=document.querySelectorAll('[data-tip]');
   for(var i=0;i<all.length;i++) all[i].classList.remove('on');
@@ -6020,28 +6021,32 @@ function imprimirEnAreaTicket(html,clase){
   },200);
 }
 
-// ── Interruptor de impresión del local (Administración → Impresión de tickets; GET /api/v2/impresion/config) ──
-// Decide solo si el ticket sale por sí mismo al registrar o cobrar. No toca la venta, ni "Ver", ni los cierres e informes que se imprimen
-// con su propio botón. El valor llega del servidor al entrar, cada 5 min y al instante con el evento "impresion"; este equipo guarda el
-// último valor conocido para no imprimir de más mientras el servidor responde. Sin dato: encendida (como siempre).
-var IMPRESION_KEY='bp_impresion_tickets', IMPRESION_REVISION_MS=5*60*1000;
-var _impresionActiva=true, _impresionTimer=null;
+// ── Impresión de tickets: un interruptor del local y uno por barbero (Administración → Impresión de tickets; GET /api/v2/impresion/config) ──
+// Deciden solo si el ticket sale por sí mismo al registrar o cobrar. No tocan la venta, ni "Ver", ni los cierres e informes que se imprimen
+// con su propio botón. El de cada barbero mira DE QUIÉN es la venta, no en qué equipo se cobra: vale igual en el computador del local.
+// El valor llega del servidor al entrar, cada 5 min y al instante con el evento "impresion"; este equipo guarda el último valor conocido
+// para no imprimir de más mientras el servidor responde. Sin dato: todo imprime (como siempre).
+var IMPRESION_KEY='bp_impresion_tickets', IMPRESION_SIN_KEY='bp_impresion_sin_ticket', IMPRESION_REVISION_MS=5*60*1000;
+var _impresionActiva=true, _impresionSin=[], _impresionTimer=null;
 try{ _impresionActiva=localStorage.getItem(IMPRESION_KEY)!=='0'; }catch(e){}
+try{ var _is=JSON.parse(localStorage.getItem(IMPRESION_SIN_KEY)||'[]'); if(Array.isArray(_is)) _impresionSin=_is; }catch(e){}
 function impresionActiva(){ return _impresionActiva; }
+function imprimeTicketDe(bid){ return _impresionActiva && _impresionSin.indexOf(bid)===-1; }
 function impresionEtiquetas(){
-  var b=document.getElementById('btnR'); if(b) b.textContent=_impresionActiva?'✂ Registrar y generar ticket':'✂ Registrar';
+  var b=document.getElementById('btnR'); if(b) b.textContent=imprimeTicketDe(sel.b)?'✂ Registrar y generar ticket':'✂ Registrar';
 }
-function impresionFijar(v){
-  if(typeof v!=='boolean') return;
-  _impresionActiva=v;
-  try{ localStorage.setItem(IMPRESION_KEY,v?'1':'0'); }catch(e){}
+function impresionFijar(j){   // {activa, sin_ticket}: lo que responde el servidor. Lo que no venga se deja como estaba.
+  if(!j||typeof j.activa!=='boolean') return;
+  _impresionActiva=j.activa;
+  if(Array.isArray(j.sin_ticket)) _impresionSin=j.sin_ticket.slice();
+  try{ localStorage.setItem(IMPRESION_KEY,j.activa?'1':'0'); localStorage.setItem(IMPRESION_SIN_KEY,JSON.stringify(_impresionSin)); }catch(e){}
   impresionEtiquetas();
-  var chk=document.getElementById('impresionChk'); if(chk&&!chk.disabled) chk.checked=v;   // Administración abierta en otra pantalla
+  if(document.getElementById('impresionChk')&&!_impresionGuardando) _dibujarStaffImpresion();   // Administración abierta en otra pantalla
 }
 function impresionCargar(){
   if(!API_URL||!sessionStorage.getItem('panelJwt')) return Promise.resolve();
   return fetch(API_URL+'/api/v2/impresion/config',{headers:getAuthHeaders(),cache:'no-store'})
-    .then(function(r){ if(r.status===404) return impresionFijar(true); return r.json().then(function(j){ if(r.ok&&j&&j.ok) impresionFijar(j.activa); }); })   // 404: el servidor no lo tiene, como siempre
+    .then(function(r){ if(r.status===404) return impresionFijar({activa:true,sin_ticket:[]}); return r.json().then(function(j){ if(r.ok&&j&&j.ok) impresionFijar(j); }); })   // 404: el servidor no lo tiene, como siempre
     .catch(function(){});   // sin red: se mantiene el último valor
 }
 function impresionIniciar(){
@@ -6063,7 +6068,7 @@ function printTicket62(r){
     r.totalServicios=mismos.length;
     r.acumBB=acumBB; r.acumFact=acumFact; r.acumProp=pagoBarbero(mismos).propina;
   }
-  if(!impresionActiva()) return;   // apagada en Administración: la venta ya quedó registrada; el ticket sigue en Registros → Ver
+  if(!imprimeTicketDe(r.bid)) return;   // apagada en Administración (todo el local o ese barbero): la venta ya quedó registrada; el ticket sigue en Registros → Ver
   imprimirEnAreaTicket(mkTktHtml(r));
 }
 
@@ -9614,7 +9619,7 @@ function salaCerrarServicio(queue_id,bid,pago,propina,precio,sinConfirmarNativo,
   fidConLoyalty(ed, body, function(bodyFinal, premio){
     if(sinConfirmarNativo) return enviarCierre(bodyFinal);   // Sillas: its own confirm button is the confirmation
     var desc=(bodyFinal.loyalty_redeem_id&&premio)?premio.descuento:0;
-    fidResumenCierre({cliente:ed.client_name,barbero:barber.nombre,servicio:servicioNom,pago:etiquetaPago(pago),precio:precioPreview,
+    fidResumenCierre({cliente:ed.client_name,bid:bid,barbero:barber.nombre,servicio:servicioNom,pago:etiquetaPago(pago),precio:precioPreview,
       descuento:desc,premioDe:premio&&premio.miembro,propina:propina,
       productos:productosAdjuntos.map(function(p){return{nombre:(p.cantidad>1?p.cantidad+'x ':'')+p.nombre,total:p.precio*p.cantidad};}),productosTotal:productosTotal,
       bbTotal:bbPreview+productosTotalBB,negTotal:negPreview-desc+(productosTotal-productosTotalBB)},
@@ -10541,7 +10546,7 @@ function eventoProcesar(bloque){
   var ev='', dato='';
   bloque.split('\n').forEach(function(l){ if(l.indexOf('event:')===0) ev=l.slice(6).trim(); else if(l.indexOf('data:')===0) dato+=l.slice(5).trim(); });
   if(ev==='cambio') eventoCambio();
-  else if(ev==='impresion'){ try{ impresionFijar(JSON.parse(dato).activa); }catch(e){} }
+  else if(ev==='impresion'){ try{ impresionFijar(JSON.parse(dato)); }catch(e){} }
   else if(ev==='alerta_15min'){ try{ mostrarAlerta15(JSON.parse(dato)); }catch(e){} }   // "en ~15 min" cards (they used to need the master token)
 }
 // Con sesión de panel el flujo se abre con fetch (EventSource no puede enviar el encabezado Authorization).
@@ -11427,7 +11432,8 @@ function renderStaffPanel(){
   renderSeguro('staffImpresion', renderStaffImpresion, renderStaffImpresion);
 }
 
-// ── Administración: Impresión de tickets (GET/PATCH /api/v2/impresion/config) ──
+// ── Administración: Impresión de tickets (GET/PATCH /api/v2/impresion/config, PATCH /api/v2/impresion/barberos/:bid) ──
+var _impresionGuardando=false, _impresionPorBarbero=false;   // porBarbero: el servidor ya sabe apagarla barbero por barbero
 function renderStaffImpresion(){
   var el=document.getElementById('staffImpresion'), caja=document.getElementById('admSecImpresion'), ir=document.getElementById('admIrImpresion');
   if(!el||!caja) return;
@@ -11438,18 +11444,40 @@ function renderStaffImpresion(){
     return r.json().then(function(j){
       ver(true);
       if(!r.ok||!j.ok) return _staffSeccionError(el,'No se pudo cargar la impresión de tickets.','renderStaffImpresion',r.status);
-      el.innerHTML='<label class="fid-check"><input type="checkbox" id="impresionChk" '+(j.activa===true?'checked':'')+' onchange="staffImpresionCambiar(this)"> Imprimir el ticket al registrar o cobrar</label>'
-        +'<div class="staff-note" style="margin:0">Apagado, se cobra igual y no se abre la impresión. El ticket queda en Registros, en «Ver». Los cierres y el resumen del día se siguen imprimiendo con su botón.</div>';
-      impresionFijar(j.activa);
+      _impresionPorBarbero=Array.isArray(j.sin_ticket);
+      impresionFijar(j); _dibujarStaffImpresion();
     });
   }).catch(function(e){ ver(true); _staffSeccionError(el,'No se pudo cargar la impresión de tickets.','renderStaffImpresion',e); });
 }
+function _dibujarStaffImpresion(){
+  var el=document.getElementById('staffImpresion'); if(!el) return;
+  var on=impresionActiva(), h='<label class="fid-check"><input type="checkbox" id="impresionChk" '+(on?'checked':'')+' onchange="staffImpresionCambiar(this)"> Imprimir el ticket al registrar o cobrar</label>';
+  if(_impresionPorBarbero){
+    h+='<div style="margin:2px 0 10px;padding:10px 0 0;border-top:1px solid var(--border)'+(on?'':';opacity:.5')+'"><div class="staff-note" style="margin:0 0 8px">'
+      +(on?'Barberos a los que se les imprime. Desmarca a quienes no: vale aunque se cobre en el computador.':'La impresión está apagada para todos.')+'</div>'
+      +BB.filter(function(b){ return b.active!==false; }).map(function(b){
+        return '<label class="fid-check"><input type="checkbox" data-imp-bid="'+escAttr(b.id)+'" '+(_impresionSin.indexOf(b.id)===-1?'checked':'')+(on?'':' disabled')+' onchange="staffImpresionBarbero(this)"> '+escHtml(b.nombre)+'</label>';
+      }).join('')+'</div>';
+  }
+  h+='<div class="staff-note" style="margin:0">Sin ticket, se cobra igual y no se abre la impresión. El ticket queda en Registros, en «Ver». Los cierres y el resumen del día se siguen imprimiendo con su botón.</div>';
+  el.innerHTML=h;
+}
+function _staffImpresionGuardar(ruta, cuerpo, aviso){
+  _impresionGuardando=true;
+  document.querySelectorAll('#staffImpresion input').forEach(function(i){ i.disabled=true; });   // un cambio a la vez
+  return fetch(API_URL+ruta,{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify(cuerpo)})
+    .then(function(r){ return r.json().then(function(j){ if(!r.ok||!j.ok) throw new Error(j.error||r.status); return j; }); })
+    .then(function(j){ impresionFijar(j); toast(aviso); })
+    .catch(function(){ toast('No se guardó. Intenta de nuevo.'); })
+    .then(function(){ _impresionGuardando=false; _dibujarStaffImpresion(); });   // siempre lo que quedó guardado, no lo que se tocó
+}
 function staffImpresionCambiar(chk){
-  var v=chk.checked; chk.disabled=true;
-  fetch(API_URL+'/api/v2/impresion/config',{method:'PATCH',headers:getJsonAuthHeaders(),body:JSON.stringify({activa:v})})
-    .then(function(r){ return r.json().then(function(j){ if(!r.ok||!j.ok) throw new Error(j.error||r.status); }); })
-    .then(function(){ chk.disabled=false; impresionFijar(v); toast(v?'Impresión de tickets encendida':'Impresión de tickets apagada en todos los equipos'); })
-    .catch(function(){ chk.disabled=false; chk.checked=!v; toast('No se guardó. Intenta de nuevo.'); });
+  var v=chk.checked;
+  _staffImpresionGuardar('/api/v2/impresion/config',{activa:v},v?'Impresión de tickets encendida':'Impresión de tickets apagada en todos los equipos');
+}
+function staffImpresionBarbero(chk){
+  var v=chk.checked, bid=chk.getAttribute('data-imp-bid'), b=find(BB,bid), n=b?b.nombre:bid;
+  _staffImpresionGuardar('/api/v2/impresion/barberos/'+encodeURIComponent(bid),{imprime:v},v?'Se imprimen los tickets de '+n:'Ya no se imprimen los tickets de '+n);
 }
 
 // ── Administración: Widget del teléfono (GET/PATCH /api/v2/widget/config, DELETE /api/v2/widget/telefonos/:id) ──
