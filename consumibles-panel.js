@@ -14,7 +14,7 @@ function consVeredicto(f,c){
     return {texto:'Gasta '+String(Math.round(f.piezas_por_servicio*10)/10).replace('.',',')+' por servicio'+(f.nivel==='menos'?', más de lo normal':''),alerta:f.nivel==='menos'};
   }
   if(f.equipo===null) return {texto:'Falta otro barbero para comparar',alerta:false};
-  return {texto:(f.nivel==='menos'?'Le dura menos: ':f.nivel==='mas'?'Le dura más: ':'Parecido: ')+Math.round(f.equipo)+' al resto',alerta:f.nivel==='menos'};
+  return {texto:'Le dura '+(f.nivel==='menos'?'menos que':f.nivel==='mas'?'más que':'parecido')+' al resto ('+Math.round(f.equipo)+')',alerta:f.nivel==='menos'};
 }
 function renderStaffConsumibles(){
   var el=document.getElementById('staffCons'), caja=document.getElementById('admSecCons'), ir=document.getElementById('admIrCons');
