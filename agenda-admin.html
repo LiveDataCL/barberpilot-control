@@ -106,6 +106,9 @@ button{cursor:pointer}
 
 /* Block overlays — z-index:2 */
 .blk-overlay{position:absolute;left:5px;right:5px;z-index:2;background:repeating-linear-gradient(45deg,#fff1f2,#fff1f2 8px,#fecdd3 8px,#fecdd3 16px);border-radius:var(--r);border-left:3px solid var(--err);padding:5px 8px;overflow:hidden;pointer-events:none}
+.blk-overlay.quitable{border:0;border-left:3px solid var(--err);pointer-events:auto;cursor:pointer;text-align:left;font:inherit;display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+.blk-quitar{font-size:11px;font-weight:700;color:#9f1239;text-decoration:underline;white-space:nowrap}
+.cierre-aviso{margin:0 0 10px;padding:12px 16px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);font-size:13px}
 .blk-lbl{font-size:11px;font-weight:700;color:#9f1239;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Service block — clickable, z-index:2 */
@@ -548,6 +551,7 @@ let view      = 'dia';
 let filter    = 'todos';
 let apts      = [];
 let blocked   = [];
+let cierre    = null;   // {motivo, tipo} when the shop does not open on the day in view (from the server)
 let weekData  = {};
 let mbIdx     = 0;
 let selApt    = null;
@@ -628,10 +632,12 @@ async function fetchDay(dateStr) {
   return Array.isArray(j)?j:(j.appointments||j.data||[]);
 }
 async function fetchBlocked(dateStr) {
+  if(dateStr===ds()) cierre=null;
   try {
     const r=await fetch(`${API}/blocked-slots?fecha=${dateStr}`,{headers:agendaHeaders()});
     if(!r.ok) return [];
     const j=await r.json();
+    if(dateStr===ds()) cierre=j.cierre||null;
     return Array.isArray(j)?j:(j.blocked_slots||j.data||[]);
   } catch{ return []; }
 }
@@ -780,7 +786,7 @@ function renderDay() {
           ${showTime?`<div class="blk-time-lbl">${escHtml(hiLbl)}–${escHtml(hfLbl)}</div>`:''}
         </div>`;
       } else {
-        cHtml+=`<div class="blk-overlay" style="top:${sP}px;height:${hP}px"><div class="blk-lbl">🚫 ${escHtml(bl.motivo||'Bloqueado')}</div></div>`;
+        cHtml+=`<button type="button" class="blk-overlay quitable" style="top:${sP}px;height:${hP}px" onclick="quitarBloqueo(${Number(bl.id)})"><span class="blk-lbl">🚫 ${escHtml(bl.motivo||'Bloqueado')}</span><span class="blk-quitar">Quitar</span></button>`;
       }
     });
 
@@ -810,7 +816,8 @@ function renderDay() {
   });
   cHtml+='</div>';
 
-  document.getElementById('calContent').innerHTML=`<div class="cal-daily">${tHtml}${cHtml}</div>`;
+  const aviso=cierre?`<div class="cierre-aviso"><b>Cerrado: ${escHtml(cierre.motivo)}.</b> La web no ofrece horas este día.</div>`:'';
+  document.getElementById('calContent').innerHTML=`${aviso}<div class="cal-daily">${tHtml}${cHtml}</div>`;
   setupSwipe();
 
   // Refresh now-line every minute when viewing today
@@ -1100,6 +1107,23 @@ function openSvcEdit(id) {
   document.getElementById('blkOv').classList.add('on');
 }
 
+// Who and when, for the questions before blocking and before removing a block.
+function detalleBloqueo(bid,fecha,hi,hf){
+  const [y,m,d]=String(fecha).slice(0,10).split('-').map(Number), dia=new Date(y,m-1,d);
+  return `${bid?(B_MAP[bid]||bid):'Todos los barberos'}\n${DAYS[dia.getDay()]} ${d} de ${MONS[m-1]} de ${y}\n${hi?`${hi.slice(0,5)} a ${hf.slice(0,5)}`:'Día completo'}`;
+}
+async function quitarBloqueo(id) {
+  const bl=_svcBlkMap[String(id)];
+  if(!bl){ showToast('No se pudo leer el bloqueo','err'); return; }
+  if(!confirm(`¿Quitar este bloqueo? La web vuelve a ofrecer estas horas.\n\n${detalleBloqueo(bl.bid,bl.fecha,bl.hora_inicio,bl.hora_fin)}`)) return;
+  try {
+    const r=await fetch(`${API}/blocked-slots/${Number(id)}`,{method:'DELETE',headers:agendaHeaders()});
+    if(!r.ok && r.status!==404) throw new Error(`HTTP ${r.status}`);   // 404: someone already removed it
+    showToast('Bloqueo quitado','ok');
+    refresh();
+  } catch(e){ showToast('No se quitó el bloqueo: '+e.message,'err'); }
+}
+
 async function deleteBlkEntry() {
   if (!_editBlkId) return;
   if (!confirm('¿Eliminar este servicio del horario? Esta acción no se puede deshacer.')) return;
@@ -1150,13 +1174,15 @@ async function submitBlock() {
         // capture consent at creation time, same as walk-ins.
       });
       const j = await r.json();
-      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      if (!r.ok) throw new Error(j.mensaje || j.error || `HTTP ${r.status}`);
       closeOv('blkOv');
       showToast('Servicio reservado ✂️','ok');
       refresh();
     } catch(e){ showToast('Error: '+e.message,'err'); }
     return;
   }
+
+  if (_blkTipo==='block' && !_editBlkId && !confirm(`¿Bloquear estas horas?\n\n${detalleBloqueo(bid,fecha,hi,hf)}`)) return;
 
   const body = _blkTipo==='servicio'
     ? { bid, fecha, hora_inicio:hi, hora_fin:hf, tipo:'servicio',
@@ -1211,7 +1237,7 @@ async function submitEdit() {
     });
     const j=await r.json();
     if(!r.ok){
-      showToast(j.error==='conflicto_horario'?'Ese horario ya está ocupado — elige otro':'Error: '+(j.error||r.status),'err');
+      showToast(j.error==='conflicto_horario'?'Ese horario ya está ocupado — elige otro':'Error: '+(j.mensaje||j.error||r.status),'err');
       return;
     }
     closeOv('editOv');
