@@ -533,8 +533,6 @@
   .staff-del-btn:hover{background:#fee2e2;color:#c00;border-color:#fca5a5}
   .staff-add-btn{font-size:12px;padding:4px 12px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);cursor:pointer;font-family:var(--sans);color:var(--text)}
   .staff-add-btn:hover{background:var(--surface2,#f7f7f7)}
-  .staff-reset-btn{font-size:12px;padding:7px 14px;border:1px solid var(--border);border-radius:var(--r);background:transparent;cursor:pointer;font-family:var(--sans);color:var(--text3)}
-  .staff-reset-btn:hover{color:var(--text)}
   .staff-add-btn:disabled,.staff-del-btn:disabled,.staff-input:disabled{opacity:.4;cursor:not-allowed;pointer-events:none}
   .staff-freeze-note{font-size:12px;color:var(--warn);background:#fff8e6;border:1px solid #f0d9a0;border-radius:var(--r);padding:8px 10px;margin-bottom:8px}
   .catalogo-aviso{font-size:12px;border-radius:var(--r);padding:8px 10px;margin-bottom:8px;border:1px solid var(--border);color:var(--text2);background:var(--surface2)}
@@ -892,6 +890,7 @@
               style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;font-family:var(--sans);background:var(--surface)" />
           </div>
         </div>
+        <div class="catalogo-aviso" id="salaCatalogoAviso" style="display:none"></div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px">
           <div>
             <div class="s2-4">Barbero *</div>
@@ -904,7 +903,7 @@
             <div class="s2-4">Servicio *</div>
             <select class="s2-5" id="sala-svc" onchange="salaAutoPreio()">
               <option value="">Elegir…</option>
-                          <!-- the options come from the deployment config (BP.salaServicios) or from the service catalog of the server: salaPoblarServicios() -->
+                          <!-- the options come from the service catalog of the server: salaAplicarCatalogo() -->
             </select>
           </div>
           <div>
@@ -1059,11 +1058,12 @@
         <div style="height:1px;background:var(--border);margin-bottom:16px"></div>
         <!-- Sección 2: servicio -->
         <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin-bottom:10px">Servicio</div>
+        <div class="catalogo-aviso" id="editorCatalogoAviso" style="display:none"></div>
         <div style="display:grid;grid-template-columns:1fr 90px;gap:8px;margin-bottom:10px">
           <select id="editor-svc" onchange="salaEditorAutoPreio()"
             style="padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);font-size:13px;background:var(--surface);font-family:var(--sans)">
             <option value="">Elegir…</option>
-                        <!-- the options come from the deployment config (BP.salaServicios) or from the service catalog of the server: salaPoblarServicios() -->
+                        <!-- the options come from the service catalog of the server: salaAplicarCatalogo() -->
           </select>
           <input id="editor-precio" type="number" placeholder="Precio" readonly tabindex="-1" aria-readonly="true" title="Precio del catálogo: el precio se ajusta al cobrar"
             style="padding:8px 10px;border:1px dashed var(--border);border-radius:var(--r);font-size:13px;font-family:var(--mono);background:var(--surface2);color:var(--text2);cursor:default"/>
@@ -1521,9 +1521,6 @@
             </div>
           </div>
 
-          <div class="s1-42">
-            <button class="staff-reset-btn" onclick="staffReset()">↩ Restaurar valores por defecto</button>
-          </div>
         </div>
       </div>
     </div>
@@ -1799,7 +1796,7 @@ document.title = BP.nombre + ' · Panel';
 // Agenda (agenda-admin.html) exists only where config.js says agenda: true; without the key its tab and header link stay hidden and nothing opens it
 var AGENDA_ON = (BP.agenda === true);
 if (!AGENDA_ON) document.addEventListener('DOMContentLoaded', function(){ var t=document.getElementById('tabAgenda'); if(t) t.style.display='none'; var l=document.querySelectorAll('[onclick*="pAgenda"]'); for(var i=0;i<l.length;i++) l[i].style.display='none'; });
-document.addEventListener('DOMContentLoaded', function(){ var a=document.getElementById('hdrTitle'), b=document.getElementById('plcSub'); if(a) a.textContent=BP.nombre; if(b) b.textContent=BP.nombre+' · Acceso de panel'; var s=document.getElementById('hdrSub'); if(s) s.textContent='Sistema de Control'+(BP.local?' · '+BP.local:''); var tl=document.getElementById('sala-tel'); if(tl) tl.placeholder=BP.telefonoEjemplo||''; var nm=document.getElementById('sala-nombre'); if(nm) nm.placeholder=BP.nombreEjemplo||''; if(BP.salaServicios) salaPoblarServicios(BP.salaServicios); });
+document.addEventListener('DOMContentLoaded', function(){ var a=document.getElementById('hdrTitle'), b=document.getElementById('plcSub'); if(a) a.textContent=BP.nombre; if(b) b.textContent=BP.nombre+' · Acceso de panel'; var s=document.getElementById('hdrSub'); if(s) s.textContent='Sistema de Control'+(BP.local?' · '+BP.local:''); var tl=document.getElementById('sala-tel'); if(tl) tl.placeholder=BP.telefonoEjemplo||''; var nm=document.getElementById('sala-nombre'); if(nm) nm.placeholder=BP.nombreEjemplo||''; });
 // ═══ SESIÓN DEL PANEL: aviso antes de vencer y reingreso SIN recargar ═══════════════════════════════════════════
 // El token del panel dura 8 h. 10 minutos antes de vencer aparece un aviso que no bloquea ("Tu sesión vence pronto · Renovar").
 // Si una petición recibe 401 por sesión vencida o inválida NO se muestra "Unauthorized": se abre un cuadro de ingreso encima de la
@@ -2020,20 +2017,7 @@ function cargarConfigDesdeServidor(){
     .then(function(r){return r.json();})
     .then(function(json){
       if(!json.ok) return;
-      if(Array.isArray(json.servicios)){
-        // Cobro/Administración no longer read prices from here — they use
-        // the service catalog module below (GET /api/v2/config/servicios).
-        // This response still feeds Sala de Espera's SALA_PRECIOS (Sala de
-        // Espera stage, on hold).
-        var _np={};
-        json.servicios.forEach(function(s){
-          if(s.precio_activo==null) return;
-          _np[s.nombre_canonico]=s.precio_activo;
-          (s.aliases||[]).forEach(function(a){_np[a]=s.precio_activo;});
-        });
-        SALA_PRECIOS=_np;
-        if(!BP.salaServicios) salaPoblarServicios(json.servicios.map(function(s){return s.nombre_canonico;}).filter(Boolean));   // a client: the Sala forms offer the catalog of the server
-      }
+      // Services and prices are not read from here: every screen uses the catalog module below (GET /api/v2/config/servicios).
       if(Array.isArray(json.barberos)&&json.barberos.length){
         // Merge, never replace — this response is active-only (same shape
         // as GET /barberos), and a wholesale BB=... assignment here would
@@ -2100,6 +2084,11 @@ function _catalogoNotificar(){
   if(sel&&sel.s&&!find(SS,sel.s)) sel.s=null; // a deactivated/removed service can't stay selected
   buildServices();
   if(document.getElementById('staffSS')) renderStaffSS();
+  salaAplicarCatalogo();
+  if(CATALOGO.origen==='api'){   // the server is back: what was left from the copy is read again
+    if(PRODUCTOS_ESTADO.origen==='copia'||PRODUCTOS_ESTADO.origen==='sin_datos') loadProductosCatalogo();
+    if(_barberosSinServidor) cargarBarberosDesdeAPI();
+  }
   for(var i=0;i<_catalogoOyentes.length;i++){try{_catalogoOyentes[i](CATALOGO);}catch(e){console.error('[catálogo] oyente:',e);}}
   if(typeof updPrev==='function'){updPrev();chkBtn();}
 }
@@ -2155,14 +2144,16 @@ function catalogoCargar(){
     });
   return _catalogoEnCurso;
 }
+// When a saved copy was made, in words: "31/12 a las 16:40".
+function fechaDeCopia(iso){
+  var d=new Date(iso||NaN), p=function(n){return(n<10?'0':'')+n;};
+  return isNaN(d)?'(fecha desconocida)':p(d.getDate())+'/'+p(d.getMonth()+1)+' a las '+p(d.getHours())+':'+p(d.getMinutes());
+}
 // One line describing where the catalog on screen comes from, or null when
 // it's live from the API.
 function catalogoAviso(){
   if(CATALOGO.origen==='copia'){
-    var d=new Date(CATALOGO.guardadoEn);
-    var p=function(n){return(n<10?'0':'')+n;};
-    var cuando=isNaN(d)?'(fecha desconocida)':p(d.getDate())+'/'+p(d.getMonth()+1)+' a las '+p(d.getHours())+':'+p(d.getMinutes());
-    return{tipo:'warn',texto:'Datos sin conexión: catálogo guardado el '+cuando+'. No se pueden hacer cambios hasta recuperar la conexión.'};
+    return{tipo:'warn',texto:'Datos sin conexión: catálogo guardado el '+fechaDeCopia(CATALOGO.guardadoEn)+'. No se pueden hacer cambios hasta recuperar la conexión.'};
   }
   if(CATALOGO.origen==='sin_datos') return{tipo:'err',texto:CATALOGO.error};
   if(CATALOGO.origen==='cargando') return{tipo:'info',texto:'Cargando catálogo de servicios…'};
@@ -2239,10 +2230,16 @@ function aplicarComisionServidor(id, c){
   try{ if(typeof guardar==='function') guardar(); }catch(e){}
   try{ renderAll(); }catch(e){}
 }
-var PRODUCTOS=[
-  {id:'p01',nombre:'Cera Modeladora Media', precio:8500},
-  {id:'p02',nombre:'Cera Modeladora Fuerte',precio:8500}
-];
+// Products come only from the server (loadProductosCatalogo). When it can't be reached, the last list it sent is shown, with its date.
+var PRODUCTOS=[];
+var PRODUCTOS_ESTADO={origen:'cargando',guardadoEn:null};   // origen: 'cargando' | 'api' | 'copia' | 'sin_datos'
+var PRODUCTOS_CACHE_KEY='bp_catalogo_productos_v1';
+function productosAvisoHtml(){
+  var e=PRODUCTOS_ESTADO, a=e.origen==='copia'?['warn','Datos sin conexión: productos guardados el '+fechaDeCopia(e.guardadoEn)+'.']
+    :e.origen==='sin_datos'?['err',e.sesion?'Tu sesión no tiene acceso a los productos. Vuelve a ingresar.':'No se pudieron cargar los productos y no hay una copia guardada en este equipo. Revisa la conexión.']
+    :e.origen==='cargando'?['info','Cargando productos…']:null;
+  return a?'<div class="catalogo-aviso '+a[0]+'" style="flex:1 1 100%">'+_escHtml(a[1])+'</div>':'';
+}
 
 // ═══ GOOGLE SHEETS INTEGRATION ═══════════════════════════
 // Pega aquí la URL de tu Apps Script Web App deployment
@@ -4499,6 +4496,7 @@ function init(){
     if(document.visibilityState==='visible' && API_URL){
       cargarRegistrosDia();
       cargarPendientes(); // revisar nuevos pendientes
+      if(panelSesion()&&(CATALOGO.origen==='copia'||CATALOGO.origen==='sin_datos')) catalogoCargar();   // services and products return by themselves with the connection
     }
   }, 60000);
   // Verificar pendientes más frecuente (cada 30s)
@@ -4599,12 +4597,9 @@ function buildServices(){
   }
   el.innerHTML=h;
 }
-// Productos vive enteramente en el backend (Migration 034, barberpilot-api)
-// — a diferencia de SS/BB arriba, este array nunca se restaura desde
-// localStorage (ver loadStaffConfig/saveStaffConfig) y solo se puebla via
-// loadProductosCatalogo(). Filtra a activo!==false (undefined cuenta como
-// activo, para que el array inicial de respaldo — sin campo activo — igual
-// se muestre si el fetch nunca llega a resolver).
+// Productos vive enteramente en el backend (Migration 034, barberpilot-api) y
+// solo se puebla via loadProductosCatalogo(): la respuesta del servidor o, sin
+// conexión, la última que mandó, con su fecha.
 function buildProductos(){
   var el=document.getElementById('prodGrid');if(!el)return;
   var h='';
@@ -4614,6 +4609,7 @@ function buildProductos(){
     h+='<button class="pbtn" data-id="'+p.id+'" onclick="selProducto(this)" style="flex:1 1 45%">'
       +'<span class="pn">'+escAttr(p.nombre)+'</span><span class="pc">$'+fmt(p.precio)+'</span></button>';
   }
+  h=productosAvisoHtml()+h;
   el.innerHTML=h||'<div style="font-size:11px;color:var(--text3);padding:6px 0;flex:1 1 100%">Sin productos disponibles</div>';
 }
 
@@ -8824,10 +8820,30 @@ function salaPoblarServicios(nombres){
     var sel=document.getElementById(id); if(!sel) return;
     var actual=sel.value, primera=sel.options.length?sel.options[0].outerHTML:'<option value="">Elegir…</option>';
     sel.innerHTML=primera+nombres.map(function(n){ return '<option value="'+escAttr(n)+'">'+escHtml(n)+'</option>'; }).join('');
-    if(actual) sel.value=actual;
+    if(actual) sel.value=SALA_NOMBRES[actual]||actual;
   });
 }
-var SALA_PRECIOS = JSON.parse(JSON.stringify(BP.salaPrecios||{}));   // until the server's prices arrive; a business's own list lives in its config.js
+// The Sala forms offer the shop's catalog (CATALOGO: from the server or, with no connection, its last copy). By name and by every alias.
+var SALA_PRECIOS = {}, SALA_NOMBRES = {};   // name or alias → price / → the name in the catalog
+function salaAplicarCatalogo(){
+  var precios={}, nombres={}, lista=[];
+  CATALOGO.servicios.forEach(function(s){
+    if(s.activo!==true||s.precio_activo==null) return;
+    lista.push(s.nombre);
+    [s.nombre].concat(s.aliases||[]).forEach(function(n){ precios[n]=s.precio_activo; nombres[n]=s.nombre; });
+  });
+  var cambio=JSON.stringify(precios)!==JSON.stringify(SALA_PRECIOS);
+  SALA_PRECIOS=precios; SALA_NOMBRES=nombres;
+  salaPoblarServicios(lista);
+  if(cambio&&tabActiva('pSala')) renderSala();   // the cards were drawn before the prices arrived
+  var aviso=catalogoAviso();
+  ['salaCatalogoAviso','editorCatalogoAviso'].forEach(function(id){
+    var el=document.getElementById(id); if(!el) return;
+    el.style.display=aviso?'':'none';
+    el.className='catalogo-aviso '+(aviso?aviso.tipo:'');
+    el.textContent=aviso?aviso.texto:'';
+  });
+}
 
 function salaAutoPreio(){
   var svc=document.getElementById('sala-svc').value;
@@ -10892,7 +10908,7 @@ function salaAbrirEditor(queue_id){
   editorNombreEl.value                                 =d.client_name||'';
   document.getElementById('editor-tel').value         =d.phone||'';
   document.getElementById('editor-tel-badge').textContent='';
-  document.getElementById('editor-svc').value         =d.service||'';
+  document.getElementById('editor-svc').value         =SALA_NOMBRES[d.service]||d.service||'';
   document.getElementById('editor-precio').value      =d.precio||SALA_PRECIOS[d.service]||'';
   document.getElementById('editor-bid').value         ='';
   document.getElementById('editor-producto-qty').value='1';
@@ -11073,10 +11089,8 @@ var STAFF_KEY='bp_staff_v1';
 // Commission rates are no longer kept in this browser (Stage 0 freeze,
 // 2026-10-13): they live in the server and are edited in Administración →
 // Comisiones (stage 3b), with reason, history and undo.
-var BB_DEFAULT=BP.barberosRespaldo||[];   // fallback roster while the server answers: from this business's own config.js, empty when it has none
-
-// Canonical bid→name — must match constants.js in the app and BARBER_NAME_MAP in the API
-var BB_CANONICAL_NAMES = BP.nombresCanonicos||{};
+var _barberosSinServidor=false;   // the last read of the barbers failed
+var STAFF_GUARDADO=null;   // when the server last sent the barbers (kept with the copy, shown when there is no connection)
 
 function loadStaffConfig(){
   try{
@@ -11089,6 +11103,7 @@ function loadStaffConfig(){
       // state before cargarBarberosDesdeAPI's live GET /barberos resolves
       // moments later and corrects it.
       BB=cfg.BB.map(function(b){return {id:b.id,nombre:b.nombre,active:b.active!==false};});
+      STAFF_GUARDADO=cfg.guardadoEn||null;
     }
     // One-time cleanup (Stage 2a): the service list used to live here as
     // cfg.SS. Services now come only from the API catalog, so the stale
@@ -11098,17 +11113,12 @@ function loadStaffConfig(){
       delete cfg.SS;
       localStorage.setItem(STAFF_KEY,JSON.stringify(cfg));
     }
-    // PRODUCTOS deliberately NOT restored from localStorage — it's backend-
-    // driven now (loadProductosCatalogo(), Migration 034), like services
-    // since Stage 2a. Any pre-existing bp_staff_v1.PRODUCTOS from before
-    // that fix is ignored on purpose, not migrated (real backend catalog is
-    // the only source of truth going forward).
   }catch(e){}
 }
 
 function saveStaffConfig(){
   try{
-    localStorage.setItem(STAFF_KEY,JSON.stringify({BB:BB}));
+    localStorage.setItem(STAFF_KEY,JSON.stringify({BB:BB,guardadoEn:STAFF_GUARDADO}));
     buildBarbers();buildServices();buildProdBarbers();buildBarberFilters();buildSalaBidOptions();buildProductos();
     var el=document.getElementById('staffSaved');
     if(el){el.classList.add('show');setTimeout(function(){el.classList.remove('show');},2000);}
@@ -11256,6 +11266,7 @@ function staffRefreshFromAPI(){
     });
     var _pos2={}; j.staff.forEach(function(s){ if(s.orden!=null) _pos2[s.bid]=s.orden; });
     _ordenarBBPorPosicion(_pos2);
+    STAFF_GUARDADO=new Date().toISOString();
     saveStaffConfig(); // triggers buildBarbers, buildSalaBidOptions, buildBarberFilters
     renderStaffBB();
   })
@@ -11328,7 +11339,9 @@ function cargarBarberosDesdeAPI(){
     .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
     .then(function(list){
       if(!Array.isArray(list)) throw new Error('respuesta inesperada');
+      _barberosSinServidor=false;
       _mergeBarberosLive(list);
+      STAFF_GUARDADO=new Date().toISOString();
       saveStaffConfig(); // persists + rebuilds buildBarbers/buildBarberFilters/buildSalaBidOptions/renderStaffBB
     })
     .catch(function(){
@@ -11337,8 +11350,9 @@ function cargarBarberosDesdeAPI(){
       // explanation. If BB already has cached data, leave it showing
       // (stale-while-revalidate) rather than overwrite it with an error —
       // but say so visibly, so staff know the list might not be current.
+      _barberosSinServidor=true;
       if(BB.length===0) _barberosLoadFailed();
-      else toast('Lista guardada — puede estar desactualizada');
+      else toast('Sin conexión: barberos guardados'+(STAFF_GUARDADO?' el '+fechaDeCopia(STAFF_GUARDADO):' en este equipo')+'. Puede faltar alguno.');
     });
 }
 function _barberosLoadFailed(){
@@ -11993,6 +12007,7 @@ function renderStaffProds(){
     }
     h+='</div>';
   }
+  h=productosAvisoHtml()+h;
   el.innerHTML=h||'<div style="font-size:12px;color:var(--text3);padding:8px 0">Sin productos. Agrega uno abajo.</div>';
 }
 function staffSaveProdNombre(id,val){
@@ -12111,25 +12126,36 @@ function staffAddProd(){
   .catch(function(){toast('Error de red');});
 }
 // Carga el catálogo real desde el backend (GET /api/v2/config/productos,
-// admin-authed, incluye activos e inactivos para esta vista). Si falla o no
-// hay sesión, PRODUCTOS conserva su último valor conocido (el array inicial
-// hardcodeado la primera vez) y tanto el checkout como Administración siguen
-// funcionando mostrando esa lista — nunca rompe el resto de la pantalla.
-// Ver PR #18: un campo requerido antes de que el frontend estuviera listo
-// causó una caída de 2.5h en producción; este fetch nunca debe bloquear.
+// incluye activos e inactivos). Si el servidor no responde, muestra la última
+// lista que mandó, con su fecha; sin copia, lo dice. Nunca bloquea el resto de
+// la pantalla (ver PR #18) ni inventa productos.
+function _productosPintar(){buildProductos();renderStaffProds();}
 function loadProductosCatalogo(){
   var jwt=sessionStorage.getItem('panelJwt');
-  if(!API_URL||!jwt){buildProductos();renderStaffProds();return;}
-  fetch(API_URL+'/api/v2/config/productos',{headers:getJsonAuthHeaders()})
-  .then(function(r){return r.json();})
+  if(!API_URL||!jwt){_productosPintar();return Promise.resolve();}
+  return fetch(API_URL+'/api/v2/config/productos',{headers:getJsonAuthHeaders()})
+  .then(function(r){
+    if(r.status===401||r.status===403) return {sesion:true};   // a session problem, not an outage: no copy
+    return r.json();
+  })
   .then(function(j){
-    if(!j.ok||!Array.isArray(j.productos)){buildProductos();renderStaffProds();return;}
+    if(j&&j.sesion){if(!PRODUCTOS.length) PRODUCTOS_ESTADO={origen:'sin_datos',guardadoEn:null,sesion:true};return;}
+    if(!j||!j.ok||!Array.isArray(j.productos)) throw new Error('respuesta inesperada');
     PRODUCTOS=j.productos.map(function(p){
       return{id:p.producto_id,nombre:p.nombre,precio:p.precio_activo,activo:p.activo};
     });
-    buildProductos();renderStaffProds();
+    PRODUCTOS_ESTADO={origen:'api',guardadoEn:new Date().toISOString()};
+    try{localStorage.setItem(PRODUCTOS_CACHE_KEY,JSON.stringify({guardadoEn:PRODUCTOS_ESTADO.guardadoEn,productos:PRODUCTOS}));}catch(e){}
   })
-  .catch(function(){buildProductos();renderStaffProds();});
+  .catch(function(){
+    if(PRODUCTOS_ESTADO.origen==='api'){PRODUCTOS_ESTADO={origen:'copia',guardadoEn:PRODUCTOS_ESTADO.guardadoEn};return;}   // what this page already had
+    var c=null;
+    try{c=JSON.parse(localStorage.getItem(PRODUCTOS_CACHE_KEY)||'null');}catch(e){}
+    var hay=c&&Array.isArray(c.productos)&&c.guardadoEn;
+    PRODUCTOS=hay?c.productos:[];
+    PRODUCTOS_ESTADO=hay?{origen:'copia',guardadoEn:c.guardadoEn}:{origen:'sin_datos',guardadoEn:null};
+  })
+  .then(_productosPintar);
 }
 
 // ── Amenities (bebidas_disponibles) — server-persisted via
@@ -12178,16 +12204,6 @@ function staffDelBebida(i){
   if(!confirm('¿Eliminar "'+BEBIDAS_DISPONIBLES[i]+'"?'))return;
   BEBIDAS_DISPONIBLES.splice(i,1);
   staffSaveBebidas();
-}
-
-function staffReset(){
-  // PRODUCTOS and services are untouched here on purpose — both are
-  // backend-driven (Migration 034 / Stage 2a), not local defaults to
-  // restore; this button can't affect the real catalogs.
-  if(!confirm('¿Restaurar los valores por defecto? Se perderán los cambios guardados.'))return;
-  BB=JSON.parse(JSON.stringify(BB_DEFAULT));
-  localStorage.removeItem(STAFF_KEY);
-  renderStaffPanel();buildBarbers();buildServices();buildProdBarbers();
 }
 
 // ═══ CLIENTES (recurrencia / retención) ═════════════
@@ -12435,12 +12451,9 @@ function clientesConfianzaBadge(c){
   return '<span class="badge bx" title="Nombre sin teléfono asociado a 3+ barberos — puede ser más de una persona real con el mismo nombre">⚠ Baja</span>';
 }
 
-// Reuses the two existing bid→name sources instead of a new hardcoded map:
-// BB_CANONICAL_NAMES (source of truth for the 4 well-known bids) first, then
-// the live BB roster (covers any barbero added since, e.g. future hires).
+// The name comes from the roster the server sent (BB).
 function clientesBarberoNombre(bid){
   if(!bid)return '—';
-  if(typeof BB_CANONICAL_NAMES!=='undefined'&&BB_CANONICAL_NAMES[bid])return BB_CANONICAL_NAMES[bid];
   var match=(BB||[]).find(function(b){return b.id===bid;});
   if(match)return match.nombre;
   // Visible marker, never a blank and never presented as if it were a real
