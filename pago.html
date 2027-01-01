@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Salón Men · Datos para Transferencia</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -135,7 +136,8 @@
     width:34px;height:34px;
     border-radius:9px;
     display:flex;align-items:center;justify-content:center;
-    color:#fff;
+    background:var(--gold);
+    color:var(--gold-ink);
     font-size:11px;
     font-weight:700;
     letter-spacing:.01em;
@@ -184,6 +186,8 @@
     letter-spacing:.01em;
     word-break:break-word;
   }
+
+  .aviso{font-size:14px;line-height:1.55;color:var(--ink);text-align:center;padding:20px 0;}
 
   .copy-btn{
     display:flex;
@@ -265,71 +269,28 @@
 
     <footer>
       Verifica siempre el nombre del titular antes de confirmar una transferencia.<br>
-      <strong>Actualizado 25 jul 2026</strong>
+      <strong id="actualizado"></strong>
     </footer>
   </div>
 
+<script src="config.js"></script>
+<script src="texto-seguro.js"></script>
 <script>
-// Each account is just a name + an ordered list of fields.
-// "display" is what's shown on the card; "copy" is what goes in the clipboard block.
-// Add/remove fields per account freely — the renderer doesn't assume a fixed shape.
-const CUENTAS = [
-  {
-    nombre: "Valplaz",
-    tag: "Cuenta 1",
-    institCode: "SB",
-    institColor: "#D71E28",
-    campos: [
-      {k:"Banco",           display:"Scotiabank",      copy:"Scotiabank"},
-      {k:"Tipo de cuenta",  display:"Corriente",       copy:"Corriente"},
-      {k:"RUT",             display:"76.814.251-3",    copy:"76814251-3"},
-      {k:"N° de cuenta",    display:"989 451 499",     copy:"989451499"}
-    ]
-  },
-  {
-    nombre: "Saúl Fino",
-    tag: "Cuenta 2",
-    institCode: "BE",
-    institColor: "#00833E",
-    campos: [
-      {k:"Banco",           display:"Banco Estado",    copy:"Banco Estado"},
-      {k:"Tipo de cuenta",  display:"Cuenta RUT",      copy:"Cuenta RUT"},
-      {k:"RUT",             display:"25.178.135-4",    copy:"25178135-4"},
-      {k:"N° de cuenta",    display:"25 178 135",      copy:"25178135"}
-    ]
-  },
-  {
-    nombre: "Beauty and Wellness",
-    tag: "Cuenta 3",
-    institCode: "SAN",
-    institColor: "#EC0000",
-    campos: [
-      {k:"Banco",           display:"Santander",       copy:"Santander"},
-      {k:"Tipo de cuenta",  display:"Corriente",       copy:"Corriente"},
-      {k:"RUT",             display:"77.540.602-K",    copy:"77540602-K"},
-      {k:"N° de cuenta",    display:"8 691 840-4",     copy:"8691840-4"}
-    ]
-  },
-  {
-    nombre: "Valplaz SpA",
-    tag: "Cuenta 4 · Mercado Pago",
-    institCode: "MP",
-    institColor: "#00B1EA",
-    campos: [
-      {k:"Plataforma",      display:"Mercado Pago",              copy:"Mercado Pago"},
-      {k:"Tipo de cuenta",  display:"Cuenta Vista",              copy:"Cuenta Vista"},
-      {k:"RUT",             display:"76.814.251-3",              copy:"76814251-3"},
-      {k:"N° de cuenta",    display:"1 033 975 288",             copy:"1033975288"},
-      {k:"Correo",          display:"saulfino777@gmail.com",     copy:"saulfino777@gmail.com"}
-    ]
-  }
-];
+// The accounts of this business come from its own server (Administración → Cuentas para transferencias). None is written here and none is kept in the
+// browser: an old copy could send a payment to an account that is no longer the right one.
+const CFG = window.BP_CONFIG || {};
+// What is shown: a long number in groups of three; what is copied is always the number as it was saved.
+const legible = (v) => /^\d{7,}$/.test(v) ? v.replace(/\B(?=(\d{3})+$)/g, " ") : v;
+function siglas(c){
+  const banco = (c.datos.find(d => /^(banco|plataforma)$/i.test(d.k)) || {v: c.nombre}).v.trim().split(/\s+/);
+  return (banco.length > 1 ? banco.slice(0, 3).map(p => p[0]).join("") : banco[0].slice(0, 2)).toUpperCase();
+}
 
 const iconCopy = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
 const iconCheck = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
 
 function buildBlock(c){
-  const lines = c.campos.map(f => `${f.k}: ${f.copy}`);
+  const lines = c.datos.map(f => `${f.k}: ${f.v}`);
   lines.push(`Nombre: ${c.nombre}`);
   return lines.join("\n");
 }
@@ -365,30 +326,49 @@ function fallbackCopy(text, done){
 }
 
 const container = document.getElementById("cards");
-CUENTAS.forEach(c=>{
-  const card = document.createElement("div");
-  card.className = "card";
-  const rows = c.campos.map(f => `<div class="row"><span class="k">${f.k}</span><span class="v">${f.display}</span></div>`).join("");
-  card.innerHTML = `
-    <span class="card-notch left"></span>
-    <span class="card-notch right"></span>
-    <div class="card-head">
-      <span class="inst-badge" style="background:${c.institColor}">${c.institCode}</span>
-      <div>
-        <div class="biz-name">${c.nombre}</div>
-        <div class="biz-tag">${c.tag}</div>
+function aviso(texto, reintentar){
+  container.innerHTML = `<div class="aviso" role="status">${escHtml(texto)}${reintentar ? '<button class="copy-btn" type="button">Reintentar</button>' : ""}</div>`;
+  if(reintentar) container.querySelector("button").addEventListener("click", cargar);
+}
+function dibujar(cuentas){
+  container.innerHTML = "";
+  cuentas.forEach((c, i)=>{
+    const card = document.createElement("div");
+    card.className = "card";
+    const rows = c.datos.map(f => `<div class="row"><span class="k">${escHtml(f.k)}</span><span class="v">${escHtml(legible(f.v))}</span></div>`).join("");
+    card.innerHTML = `
+      <span class="card-notch left"></span>
+      <span class="card-notch right"></span>
+      <div class="card-head">
+        <span class="inst-badge">${escHtml(siglas(c))}</span>
+        <div>
+          <div class="biz-name">${escHtml(c.nombre)}</div>
+          <div class="biz-tag">Cuenta ${i + 1}</div>
+        </div>
       </div>
-    </div>
-    <div class="card-body">
-      ${rows}
-      <button class="copy-btn" type="button">${iconCopy} Copiar datos</button>
-    </div>
-  `;
-  const btn = card.querySelector(".copy-btn");
-  btn.dataset.original = btn.innerHTML;
-  btn.addEventListener("click", ()=> copyText(buildBlock(c), btn));
-  container.appendChild(card);
-});
+      <div class="card-body">
+        ${rows}
+        <button class="copy-btn" type="button">${iconCopy} Copiar datos</button>
+      </div>
+    `;
+    const btn = card.querySelector(".copy-btn");
+    btn.dataset.original = btn.innerHTML;
+    btn.addEventListener("click", ()=> copyText(buildBlock(c), btn));
+    container.appendChild(card);
+  });
+}
+function cargar(){
+  const fecha = document.getElementById("actualizado");
+  fecha.textContent = "";
+  aviso("Cargando las cuentas…");
+  fetch(CFG.apiUrl + "/config/cuentas-pago/publico", {cache: "no-store"}).then(r => r.json()).then(j => {
+    if(!j.ok) throw new Error(j.error);
+    if(!j.cuentas.length) return aviso("No hay cuentas para mostrar. Pide los datos en el local.");
+    dibujar(j.cuentas);
+    if(j.actualizado) fecha.textContent = "Actualizado " + new Date(j.actualizado).toLocaleDateString(CFG.locale || "es-CL", {day: "numeric", month: "short", year: "numeric", timeZone: CFG.timeZone});
+  }).catch(() => aviso("No se pudieron cargar las cuentas. Revisa tu conexión y vuelve a intentar.", true));
+}
+cargar();
 </script>
 </body>
 </html>
