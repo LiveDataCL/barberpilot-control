@@ -1232,6 +1232,7 @@
           <button type="button" data-ir="admSecPeriodos" onclick="admIr('admSecPeriodos')">Períodos</button>
           <button type="button" data-ir="admSecServ" onclick="admIr('admSecServ')">Servicios</button>
           <button type="button" data-ir="admSecMeta" onclick="admIr('admSecMeta')">Meta mensual</button>
+          <button type="button" data-ir="admSecDnl" id="admIrDnl" style="display:none" onclick="admIr('admSecDnl')">Feriados y cierres</button>
           <button type="button" data-ir="admSecCom" onclick="admIr('admSecCom')">Comisiones</button>
           <button type="button" data-ir="admSecProds" onclick="admIr('admSecProds')">Productos</button>
           <button type="button" data-ir="admSecAmen" onclick="admIr('admSecAmen')">Amenities</button>
@@ -1473,6 +1474,15 @@
                 <input id="newBebidaInput" type="text" placeholder="Ej: Té helado" class="staff-input s1-41" onkeydown="if(event.key==='Enter'){event.preventDefault();staffAddBebida();}">
                 <button onclick="staffAddBebida()" class="staff-add-btn s1-40">+ Agregar</button>
               </div>
+            </div>
+
+            <!-- Feriados y cierres (dias-no-laborables-panel.js; solo admin, el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
+            <div class="s1-29" id="admSecDnl" style="display:none;margin-bottom:18px">
+              <div class="staff-section-hdr">
+                <span>Feriados y cierres</span>
+                <span class="staff-note">Los días que el local no abre</span>
+              </div>
+              <div id="staffDnl"></div>
             </div>
 
             <!-- Impresión de tickets (solo admin; el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
@@ -1786,6 +1796,7 @@
 <script src="reportes-api.js"></script>
 <script src="conducta-diaria.js"></script>
 <script src="consumibles-panel.js"></script>
+<script src="dias-no-laborables-panel.js"></script>
 <script src="evaluacion-individual.js"></script>
 <script>
 // ═══ DEPLOYMENT CONFIG (config.js): API URL, business name, address, locale, time zone. One file per deployment; nothing of another business is a default in this code.
@@ -7611,6 +7622,7 @@ var _horCargados = false;   // true once today's times were read from the server
 var _horMotivoMin = null;   // minutes above which an adjusted time needs a reason (from the server's config)
 var _horGuardando = false;
 var _horError = '';
+var _horCerrado = null;     // {motivo, tipo} when the shop does not open today (from the server)
 
 function _horAplicarServidor(barberos){
   horarios[fechaHoy] = (barberos||[]).filter(function(b){ return b.entrada||b.salida; }).map(function(b){
@@ -7630,6 +7642,7 @@ function cargarHorariosDesdeRailway(callback){
       if(json.barberos){
         _horAplicarServidor(json.barberos); _horCargados = true;
         if(typeof json.motivo_obligatorio_min === 'number') _horMotivoMin = json.motivo_obligatorio_min;
+        _horCerrado = json.cerrado || null;
       } else {   // no panel login yet: read-only copy of the public list
         horarios[fechaHoy] = (json.horarios||[]).map(function(h){ return {bid:h.bid, bnom:h.bnom, entrada:(h.entrada||'').slice(0,5), salida:(h.salida||'').slice(0,5)}; });
         guardarHorariosHoy(); _horCargados = false;
@@ -7726,6 +7739,7 @@ function renderHorarios(){
 
   var h='<p style="font-size:13px;color:var(--text2);margin-bottom:16px;line-height:1.6">'
     +'Registra la entrada y salida de cada barbero. «Marcar ahora» guarda la hora actual; si lo registras después, escribe la hora y pulsa «Guardar hora». Todo se guarda en el servidor al instante, queda anotado quién lo hizo, y no se aceptan horas futuras ni de otros días. Si la hora que escribes se aleja de ahora más de lo permitido, el sistema pide el motivo.</p>';
+  if(_horCerrado) h+='<div style="background:var(--info-soft);border:1px solid var(--border);border-radius:var(--rl);padding:12px 16px;margin-bottom:14px;font-size:13px"><b>Hoy el local está cerrado: '+escHtml(_horCerrado.motivo)+'.</b> Nadie queda con atraso ni falta.</div>';
   if(!_horCargados) h+=avisoDatosHtml(_horError||'Cargando los horarios del servidor… (no se puede registrar hasta que carguen)');
 
   h+='<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:20px">';
@@ -11470,6 +11484,7 @@ function renderStaffPanel(){
   renderSeguro('staffWidget', renderStaffWidget, renderStaffWidget);
   renderSeguro('staffCons', renderStaffConsumibles, renderStaffConsumibles);
   renderSeguro('staffImpresion', renderStaffImpresion, renderStaffImpresion);
+  renderSeguro('staffDnl', renderStaffDiasNoLaborables, renderStaffDiasNoLaborables);
 }
 
 // ── Administración: Impresión de tickets (GET/PATCH /api/v2/impresion/config, PATCH /api/v2/impresion/barberos/:bid) ──
