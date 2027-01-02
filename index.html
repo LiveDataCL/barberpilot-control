@@ -1233,6 +1233,7 @@
           <button type="button" data-ir="admSecServ" onclick="admIr('admSecServ')">Servicios</button>
           <button type="button" data-ir="admSecMeta" onclick="admIr('admSecMeta')">Meta mensual</button>
           <button type="button" data-ir="admSecDnl" id="admIrDnl" style="display:none" onclick="admIr('admSecDnl')">Feriados y cierres</button>
+          <button type="button" data-ir="admSecHl" id="admIrHl" style="display:none" onclick="admIr('admSecHl')">Horario del local</button>
           <button type="button" data-ir="admSecDl" id="admIrDl" style="display:none" onclick="admIr('admSecDl')">Datos del local</button>
           <button type="button" data-ir="admSecCp" id="admIrCp" style="display:none" onclick="admIr('admSecCp')">Cuentas</button>
           <button type="button" data-ir="admSecCom" onclick="admIr('admSecCom')">Comisiones</button>
@@ -1485,6 +1486,15 @@
                 <span class="staff-note">Los días que el local no abre</span>
               </div>
               <div id="staffDnl"></div>
+            </div>
+
+            <!-- Horario del local (horario-local-panel.js; solo admin, el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
+            <div class="s1-29" id="admSecHl" style="display:none;margin-bottom:18px">
+              <div class="staff-section-hdr">
+                <span>Horario del local</span>
+                <span class="staff-note">Las horas de cada día y desde cuándo cambian</span>
+              </div>
+              <div id="staffHl"></div>
             </div>
 
             <!-- Datos del local (datos-local-panel.js; solo admin, el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
@@ -1819,6 +1829,7 @@
 <script src="dias-no-laborables-panel.js"></script>
 <script src="cuentas-pago-panel.js"></script>
 <script src="datos-local-panel.js"></script>
+<script src="horario-local-panel.js"></script>
 <script src="evaluacion-individual.js"></script>
 <script>
 // ═══ DEPLOYMENT CONFIG (config.js): API URL, business name, address, locale, time zone. One file per deployment; nothing of another business is a default in this code.
@@ -11518,6 +11529,7 @@ function renderStaffPanel(){
   renderSeguro('staffDnl', renderStaffDiasNoLaborables, renderStaffDiasNoLaborables);
   renderSeguro('staffCp', renderStaffCuentasPago, renderStaffCuentasPago);
   renderSeguro('staffDl', renderStaffDatosLocal, renderStaffDatosLocal);
+  renderSeguro('staffHl', renderStaffHorarioLocal, renderStaffHorarioLocal);
 }
 
 // ── Administración: Impresión de tickets (GET/PATCH /api/v2/impresion/config, PATCH /api/v2/impresion/barberos/:bid) ──
