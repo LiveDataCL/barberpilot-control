@@ -69,6 +69,6 @@ function dlGuardar(){
   fetch(API_URL+'/api/v2/datos-local',{method:'PUT',headers:getJsonAuthHeaders(),body:JSON.stringify(cuerpo)}).then(function(r){ return r.json(); }).then(function(j){
     ok.disabled=false;
     if(!j.ok){ msg.textContent=j.detalle||j.message||'No se guardó. Intenta de nuevo.'; return; }
-    _dlDatos=j; recibirDatosLocal(j.textos); dlDibujar(); toast('Datos guardados. En la web y el club se ven en un minuto');
+    _dlDatos=j; recibirDatosLocal(j.textos); if(window.Apariencia) Apariencia.pintar(); dlDibujar(); toast('Datos guardados. En la web y el club se ven en un minuto');
   }).catch(function(){ ok.disabled=false; msg.textContent='Sin conexión. Recarga la sección para ver si quedó guardado.'; });
 }

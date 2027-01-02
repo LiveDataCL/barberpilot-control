@@ -641,7 +641,7 @@
 
 <header class="hdr">
   <div class="hdr-brand">
-    <div class="hdr-logo">SM</div>
+    <div class="hdr-logo" aria-hidden="true"></div>
     <div>
       <div class="hdr-title" id="hdrTitle"></div>
       <div class="hdr-sub" id="hdrSub"></div>
@@ -1235,6 +1235,7 @@
           <button type="button" data-ir="admSecDnl" id="admIrDnl" style="display:none" onclick="admIr('admSecDnl')">Feriados y cierres</button>
           <button type="button" data-ir="admSecHl" id="admIrHl" style="display:none" onclick="admIr('admSecHl')">Horario del local</button>
           <button type="button" data-ir="admSecDl" id="admIrDl" style="display:none" onclick="admIr('admSecDl')">Datos del local</button>
+          <button type="button" data-ir="admSecAp" id="admIrAp" style="display:none" onclick="admIr('admSecAp')">Logo y colores</button>
           <button type="button" data-ir="admSecCp" id="admIrCp" style="display:none" onclick="admIr('admSecCp')">Cuentas</button>
           <button type="button" data-ir="admSecCom" onclick="admIr('admSecCom')">Comisiones</button>
           <button type="button" data-ir="admSecProds" onclick="admIr('admSecProds')">Productos</button>
@@ -1504,6 +1505,15 @@
                 <span class="staff-note">Nombre y dirección que se usan en todos los textos</span>
               </div>
               <div id="staffDl"></div>
+            </div>
+
+            <!-- Logo y colores (apariencia-panel.js; solo admin, el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
+            <div class="s1-29" id="admSecAp" style="display:none;margin-bottom:18px">
+              <div class="staff-section-hdr">
+                <span>Logo y colores</span>
+                <span class="staff-note">Los que ven tus clientes y tu equipo</span>
+              </div>
+              <div id="staffAp"></div>
             </div>
 
             <!-- Cuentas para transferencias (cuentas-pago-panel.js; solo admin y con su contraseña, el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
@@ -1821,6 +1831,7 @@
 <div class="alerta-stack" id="alertaStack"></div>
 
 <script src="config.js"></script>
+<script src="apariencia.js"></script>
 <script src="diseno-v2.js"></script>
 <script src="texto-seguro.js"></script>
 <script src="reportes-api.js"></script>
@@ -1830,6 +1841,7 @@
 <script src="cuentas-pago-panel.js"></script>
 <script src="datos-local-panel.js"></script>
 <script src="horario-local-panel.js"></script>
+<script src="apariencia-panel.js"></script>
 <script src="evaluacion-individual.js"></script>
 <script>
 // ═══ DEPLOYMENT CONFIG (config.js): API URL, business name, address, locale, time zone. One file per deployment; nothing of another business is a default in this code.
@@ -2060,6 +2072,7 @@ function cargarConfigDesdeServidor(){
     .then(function(r){return r.json();})
     .then(function(json){
       if(!json.ok) return;
+      Apariencia.recibir(json.apariencia);   // the logo and the colours (apariencia.js); an older server does not send them and config.js stays
       recibirDatosLocal(json.local);   // the shop's name and address (datos-local-panel.js); an older server does not send them and config.js stays
       // Services and prices are not read from here: every screen uses the catalog module below (GET /api/v2/config/servicios).
       if(Array.isArray(json.barberos)&&json.barberos.length){
@@ -11530,6 +11543,7 @@ function renderStaffPanel(){
   renderSeguro('staffCp', renderStaffCuentasPago, renderStaffCuentasPago);
   renderSeguro('staffDl', renderStaffDatosLocal, renderStaffDatosLocal);
   renderSeguro('staffHl', renderStaffHorarioLocal, renderStaffHorarioLocal);
+  renderSeguro('staffAp', renderStaffApariencia, renderStaffApariencia);
 }
 
 // ── Administración: Impresión de tickets (GET/PATCH /api/v2/impresion/config, PATCH /api/v2/impresion/barberos/:bid) ──
