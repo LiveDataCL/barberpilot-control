@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>Salón Men · Panel</title>
+<title>Panel</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1a1916">
 <style>
@@ -669,7 +669,7 @@
 
 <div id="panelLoginOverlay">
   <div class="panel-login-card">
-    <h2>Salón Men · Panel</h2>
+    <h2 id="plcTit">Panel</h2>
     <p class="plc-sub" id="plcSub"></p>
     <input class="panel-inp" id="panelEmailInput" type="email" placeholder="Correo electrónico"
       autocomplete="username" onkeydown="if(event.key==='Enter')panelLogin()">
@@ -1233,6 +1233,7 @@
           <button type="button" data-ir="admSecServ" onclick="admIr('admSecServ')">Servicios</button>
           <button type="button" data-ir="admSecMeta" onclick="admIr('admSecMeta')">Meta mensual</button>
           <button type="button" data-ir="admSecDnl" id="admIrDnl" style="display:none" onclick="admIr('admSecDnl')">Feriados y cierres</button>
+          <button type="button" data-ir="admSecDl" id="admIrDl" style="display:none" onclick="admIr('admSecDl')">Datos del local</button>
           <button type="button" data-ir="admSecCp" id="admIrCp" style="display:none" onclick="admIr('admSecCp')">Cuentas</button>
           <button type="button" data-ir="admSecCom" onclick="admIr('admSecCom')">Comisiones</button>
           <button type="button" data-ir="admSecProds" onclick="admIr('admSecProds')">Productos</button>
@@ -1484,6 +1485,15 @@
                 <span class="staff-note">Los días que el local no abre</span>
               </div>
               <div id="staffDnl"></div>
+            </div>
+
+            <!-- Datos del local (datos-local-panel.js; solo admin, el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
+            <div class="s1-29" id="admSecDl" style="display:none;margin-bottom:18px">
+              <div class="staff-section-hdr">
+                <span>Datos del local</span>
+                <span class="staff-note">Nombre y dirección que se usan en todos los textos</span>
+              </div>
+              <div id="staffDl"></div>
             </div>
 
             <!-- Cuentas para transferencias (cuentas-pago-panel.js; solo admin y con su contraseña, el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
@@ -1808,17 +1818,17 @@
 <script src="consumibles-panel.js"></script>
 <script src="dias-no-laborables-panel.js"></script>
 <script src="cuentas-pago-panel.js"></script>
+<script src="datos-local-panel.js"></script>
 <script src="evaluacion-individual.js"></script>
 <script>
 // ═══ DEPLOYMENT CONFIG (config.js): API URL, business name, address, locale, time zone. One file per deployment; nothing of another business is a default in this code.
 var BP = window.BP_CONFIG;
 if (!BP || !BP.apiUrl || !BP.nombre || !BP.locale || !BP.timeZone || !BP.codigoPais || !BP.telLocalMax) { document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px">Falta la configuración de este negocio (config.js). Avisa a quien instaló el sistema.</p>'; throw new Error('config.js ausente o incompleto'); }
 var BP_TZ = BP.timeZone;   // BP_LOCALE: defined once, in reportes-api.js (loaded before this script)
-document.title = BP.nombre + ' · Panel';
 // Agenda (agenda-admin.html) exists only where config.js says agenda: true; without the key its tab and header link stay hidden and nothing opens it
 var AGENDA_ON = (BP.agenda === true);
 if (!AGENDA_ON) document.addEventListener('DOMContentLoaded', function(){ var t=document.getElementById('tabAgenda'); if(t) t.style.display='none'; var l=document.querySelectorAll('[onclick*="pAgenda"]'); for(var i=0;i<l.length;i++) l[i].style.display='none'; });
-document.addEventListener('DOMContentLoaded', function(){ var a=document.getElementById('hdrTitle'), b=document.getElementById('plcSub'); if(a) a.textContent=BP.nombre; if(b) b.textContent=BP.nombre+' · Acceso de panel'; var s=document.getElementById('hdrSub'); if(s) s.textContent='Sistema de Control'+(BP.local?' · '+BP.local:''); var tl=document.getElementById('sala-tel'); if(tl) tl.placeholder=BP.telefonoEjemplo||''; var nm=document.getElementById('sala-nombre'); if(nm) nm.placeholder=BP.nombreEjemplo||''; });
+document.addEventListener('DOMContentLoaded', function(){ var tl=document.getElementById('sala-tel'); if(tl) tl.placeholder=BP.telefonoEjemplo||''; var nm=document.getElementById('sala-nombre'); if(nm) nm.placeholder=BP.nombreEjemplo||''; });
 // ═══ SESIÓN DEL PANEL: aviso antes de vencer y reingreso SIN recargar ═══════════════════════════════════════════
 // El token del panel dura 8 h. 10 minutos antes de vencer aparece un aviso que no bloquea ("Tu sesión vence pronto · Renovar").
 // Si una petición recibe 401 por sesión vencida o inválida NO se muestra "Unauthorized": se abre un cuadro de ingreso encima de la
@@ -2039,6 +2049,7 @@ function cargarConfigDesdeServidor(){
     .then(function(r){return r.json();})
     .then(function(json){
       if(!json.ok) return;
+      recibirDatosLocal(json.local);   // the shop's name and address (datos-local-panel.js); an older server does not send them and config.js stays
       // Services and prices are not read from here: every screen uses the catalog module below (GET /api/v2/config/servicios).
       if(Array.isArray(json.barberos)&&json.barberos.length){
         // Merge, never replace — this response is active-only (same shape
@@ -3028,7 +3039,7 @@ function fidAlertasProgramar(activo){
   if(!activo&&_fidAlertasTimer){ clearInterval(_fidAlertasTimer); _fidAlertasTimer=null; }
 }
 function fidAlertaFecha(iso){
-  try{ return new Date(iso).toLocaleString('es-CL',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; }
+  try{ return new Date(iso).toLocaleString(BP_LOCALE,{timeZone:BP_TZ,day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; }
 }
 function fidCargarAlertas(){
   if(!sessionStorage.getItem('panelJwt')||!(_panelRole==='admin'||_panelRole==='encargado')) return;
@@ -5297,10 +5308,10 @@ var VENCE_ORDEN={vencida:0,urgente:1,aviso:2,sin:3,ok:4};
 var VENCE_COLOR={vencida:'background:#b3261e;color:#fff;',urgente:'background:#b3261e;color:#fff;',aviso:'background:#f2b84b;color:#1a1916;',sin:'background:#fff3cd;color:#5a4300;',ok:'background:#eef6ef;color:#1a1916;'};
 var _vencTimer=null;
 function vencRol(){ var r=tvRolActual(); return (r==='admin'||r==='encargado')?r:''; }
-function vencFmt(iso){ return new Date(iso).toLocaleString('es-CL',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
+function vencFmt(iso){ return new Date(iso).toLocaleString(BP_LOCALE,{timeZone:BP_TZ,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
 // Reloj de pared de Chile en un instante, como milisegundos UTC (para calcular el desfase).
 function vencPartesChile(t){
-  var p=new Intl.DateTimeFormat('en-US',{timeZone:'America/Santiago',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(t)), o={};
+  var p=new Intl.DateTimeFormat('en-US',{timeZone:BP_TZ,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(t)), o={};
   p.forEach(function(x){ o[x.type]=x.value; });
   return Date.UTC(+o.year,+o.month-1,+o.day,+o.hour,+o.minute,+o.second);
 }
@@ -5319,7 +5330,7 @@ function vencChileAIso(local){
 function vencMarcar(lista){ var t=Date.now(); (lista||[]).forEach(function(d){ d._recibido=t; }); }
 // Fecha en hora de Chile, formato dd-mm-aaaa, hh:mm (ejemplo: 15-01-2027, 05:00).
 function vencFmtCorto(iso){
-  var p=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Santiago',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(iso)), o={};
+  var p=new Intl.DateTimeFormat('en-GB',{timeZone:BP_TZ,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(iso)), o={};
   p.forEach(function(x){ o[x.type]=x.value; });
   return o.day+'-'+o.month+'-'+o.year+', '+o.hour+':'+o.minute;
 }
@@ -5452,7 +5463,7 @@ function tvHistorial(id,contenedor){
       if(!rows.length){ contenedor.textContent='Sin cambios todavía.'; return; }
       rows.forEach(function(r){
         var l=document.createElement('div'); l.style.cssText='font-size:0.95rem;padding:4px 0;border-bottom:1px solid #e6e1d6;';
-        var cuando=new Date(r.at).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+        var cuando=new Date(r.at).toLocaleString(BP_LOCALE,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
         var quien=(r.quien||'—')+' ('+(r.rol||'—')+')';
         var texto;
         if(r.evento==='cambio'&&r.de==='sala'&&r.a==='sala') texto='actualizó la sala (fondo y barberos)';
@@ -5534,7 +5545,7 @@ function tvPintar(){
     _tvFirmaPrev=firma;
     tvRestaurarUI(ui);
   }
-  estado.textContent='Actualizado '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'});
+  estado.textContent='Actualizado '+new Date().toLocaleTimeString(BP_LOCALE,{hour:'2-digit',minute:'2-digit'});
 }
 function tvTarjeta(d,lista){
   var puedeEditar=(_tvRol==='admin'||_tvRol==='encargado');
@@ -11497,6 +11508,7 @@ function renderStaffPanel(){
   renderSeguro('staffImpresion', renderStaffImpresion, renderStaffImpresion);
   renderSeguro('staffDnl', renderStaffDiasNoLaborables, renderStaffDiasNoLaborables);
   renderSeguro('staffCp', renderStaffCuentasPago, renderStaffCuentasPago);
+  renderSeguro('staffDl', renderStaffDatosLocal, renderStaffDatosLocal);
 }
 
 // ── Administración: Impresión de tickets (GET/PATCH /api/v2/impresion/config, PATCH /api/v2/impresion/barberos/:bid) ──
@@ -11564,7 +11576,7 @@ function renderStaffWidget(){
   }).catch(function(e){ ver(true); _staffSeccionError(el,'No se pudo cargar el widget del teléfono.','renderStaffWidget',e); });
 }
 function _dibujarStaffWidget(el,j){
-  var cuando=function(f){ var d=new Date(f); return isNaN(d)?'sin uso':d.toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); };
+  var cuando=function(f){ var d=new Date(f); return isNaN(d)?'sin uso':d.toLocaleString(BP_LOCALE,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); };
   var tel=Array.isArray(j.telefonos)?j.telefonos:[];
   var h='<label class="fid-check"><input type="checkbox" '+(j.enabled===true?'checked':'')+' onchange="staffWidgetCambiar(this)"> Permitir el widget en teléfonos del administrador</label>'
     +'<div class="staff-note" style="margin:0 0 8px">Se activa en la app, en Resumen. Solo muestra datos, no permite cambiar nada.</div>';
