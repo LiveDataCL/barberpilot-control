@@ -263,6 +263,7 @@ button{cursor:pointer}
 }
 </style>
 <script src="config.js"></script>
+<script src="datos-local.js"></script>
 <script src="apariencia.js"></script>
 <script src="diseno-v2.js"></script>
 </head>
@@ -470,10 +471,10 @@ button{cursor:pointer}
 'use strict';
 
 var CFG = window.BP_CONFIG;
-if (!CFG || !CFG.apiUrl || !CFG.tenantSlug || !CFG.nombre) { document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px">Falta la configuración de este negocio (config.js).</p>'; throw new Error('config.js missing'); }
+if (!CFG || !CFG.apiUrl) { document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px">Falta la configuración de este negocio (config.js).</p>'; throw new Error('config.js missing'); }
 const API = CFG.apiUrl;   // from config.js: this page never names a server of its own
-document.title = 'Agenda · ' + CFG.nombre;
-(function () { var h = document.querySelector('.hdr-sub'); if (h) h.textContent = CFG.nombre; })();
+function pintarNombre() { document.title = 'Agenda' + (CFG.nombre ? ' · ' + CFG.nombre : ''); var h = document.querySelector('.hdr-sub'); if (h) h.textContent = CFG.nombre; }
+pintarNombre();
 
 // ── Embedded mode (inside index.html iframe) ──────────────────
 const IS_EMBEDDED = new URLSearchParams(location.search).get('embedded') === '1' || window.parent !== window;
@@ -507,11 +508,12 @@ function renderPills(){
   pb.querySelectorAll('.pill').forEach(function(p){p.classList.toggle('on',p.dataset.bid===filter);});
 }
 function cargarBarberos(){
-  fetch(API + '/config/negocio/publico?tenant=' + encodeURIComponent(CFG.tenantSlug))
+  fetch(API + '/config/negocio/publico')
     .then(function(r){return r.json();})
     .then(function(json){
       if(!json.ok) { pintarServicios(null); return; }
       pintarServicios(json.servicios);
+      if (DatosLocal.aplicar(json.local)) { DatosLocal.guardar(json.local); pintarNombre(); }
       if(json.horario){ aplicarHorarioLocal(json.horario,json.horario_cambios); if(typeof renderView==='function') renderView(); }
       if(Array.isArray(json.barberos)&&json.barberos.length){
         BARBERS=json.barberos.map(function(b){return{id:b.bid,name:b.nombre};});

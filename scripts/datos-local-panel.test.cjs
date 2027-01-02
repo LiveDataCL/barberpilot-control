@@ -22,7 +22,7 @@ function montar({ config = { nombre: 'Del archivo', local: 'L 1', direccion: 'Di
     toast: (t) => avisos.push(t), getAuthHeaders: () => ({}), getJsonAuthHeaders: () => ({}), _staffSeccionError: () => avisos.push('error de sección'),
     fetch: async (url, o = {}) => { const [status, body] = o.method ? (enviados.push(JSON.parse(o.body)), respuesta || [200, { ok: true, datos: DATOS, textos: ALFA, version: 'v2' }]) : lectura; return { ok: status < 400, status, json: async () => body }; },
   });
-  ctx.window = ctx; vm.runInContext(leer('texto-seguro.js') + leer('datos-local-panel.js'), ctx);
+  ctx.window = ctx; vm.runInContext(leer('texto-seguro.js') + leer('datos-local.js') + leer('datos-local-panel.js'), ctx);
   return { ctx, enviados, avisos, nodos, guardado };
 }
 const pausa = () => new Promise((r) => setTimeout(r, 5));
@@ -45,12 +45,22 @@ test('the last data received is there without internet; a broken copy does not s
   assert.equal(montar({ copia: '{roto' }).ctx.BP_CONFIG.nombre, 'Del archivo');
 });
 
-test('a shop\'s own config.js and its server give the same texts', () => {
-  const ctx = vm.createContext({}); ctx.window = ctx; vm.runInContext(leer('config.js'), ctx); const antes = plano(ctx.BP_CONFIG), m = montar({ config: plano(antes) });
-  const [lugar, local, referencia] = antes.direccionLarga.split(' · ');
-  m.ctx.recibirDatosLocal({ ...VACIO, guardado: true, nombre: antes.nombre, nombre_corto: antes.nombreCorto, local, donde: antes.nombre + ' · ' + local, direccion: local + ' · ' + lugar, direccion_larga: [lugar, local, referencia].join(' · '),
-    ticket_lineas: [lugar + ' · ' + local, referencia + ' · Santiago'], ticket_corto: local + ' · ' + lugar.replace('Galería', 'Gal.'), sitio_url: antes.reservaUrl });
-  assert.deepEqual(plano(m.ctx.BP_CONFIG), antes);
+test('config.js says which server and which parts of the panel, never who the shop is; with the server\'s data every text is complete', () => {
+  const ctx = vm.createContext({}); ctx.window = ctx; vm.runInContext(leer('config.js'), ctx); const c = plano(ctx.BP_CONFIG);
+  for (const k of ['nombre', 'nombreCorto', 'local', 'lugar', 'direccion', 'direccionLarga', 'reservaUrl', 'ticketNombre', 'ticketLineas', 'ticketCorto', 'tema', 'tenantSlug']) assert.ok(!(k in c), k);
+  assert.match(c.apiUrl, /^https:/);
+  const m = montar({ config: plano(c) }); assert.deepEqual([m.ctx.BP_CONFIG.nombre, m.ctx.BP_CONFIG.direccion, plano(m.ctx.BP_CONFIG.ticketLineas)], ['', '', []]);   // the first time in a browser: empty, never undefined
+  m.ctx.recibirDatosLocal(ALFA); assert.deepEqual([m.ctx.BP_CONFIG.nombre, m.ctx.BP_CONFIG.direccion, m.ctx.BP_CONFIG.ticketCorto, m.ctx.BP_CONFIG.reservaUrl], [ALFA.nombre, ALFA.direccion, ALFA.ticket_corto, ALFA.sitio_url]);
+});
+
+test('the three pages load who the shop is right after config.js, and no request names it', () => {
+  for (const f of ['index.html', 'agenda-admin.html', 'dashboard_kpis_barberia.html']) { const h = leer(f); assert.match(h, /<script src="config\.js"><\/script>\n<script src="datos-local\.js"><\/script>/, f); assert.ok(!/tenantSlug|[?&]tenant(_id)?=/.test(h), f); }
+});
+
+test('no shop and no person of a shop is written in the panel (the transfer page goes apart)', () => {
+  const malas = fs.readdirSync(path.join(__dirname, '..')).filter((f) => /\.(js|html|css|webmanifest|svg)$/.test(f) && f !== 'pago.html')
+    .flatMap((f) => leer(f).split('\n').flatMap((l, i) => (/saulfino|sa[uú]l fino|sal[oó]n\s?men|maip[uú]|mae[-_ ]?studio|galer[ií]a santiago|local 222|didian|steven|angie|emerson|winder/i.test(l) ? [f + ':' + (i + 1)] : [])));
+  assert.deepEqual(malas, []);
 });
 
 test('only an admin sees the section, and only when the server has it', async () => {

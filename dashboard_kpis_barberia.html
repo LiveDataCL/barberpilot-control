@@ -273,6 +273,7 @@ table.data-table .total-row td{background:var(--text)!important;color:#fff!impor
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
+<script src="datos-local.js"></script>
 <script src="apariencia.js"></script>
 <script src="texto-seguro.js"></script>
 <script src="reportes-api.js"></script>
@@ -285,10 +286,11 @@ var filtPeriod = 'esta-sem';
 var filtBarbero = 'todos';
 var charts = {};
 var CFG = window.BP_CONFIG;
-if (!CFG || !CFG.apiUrl || !CFG.tenantSlug || !CFG.nombre) { document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px">Falta la configuración de este negocio (config.js).</p>'; throw new Error('config.js missing'); }
+if (!CFG || !CFG.apiUrl) { document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px">Falta la configuración de este negocio (config.js).</p>'; throw new Error('config.js missing'); }
 var API_URL = CFG.apiUrl;   // from config.js: this page never names a server of its own
-document.title = 'Dashboard KPIs · ' + CFG.nombre;
-(function () { var a = document.getElementById('hdrNombre'), b = document.getElementById('hdrDireccion'); if (a) a.textContent = CFG.nombre + ' · Dashboard KPIs'; if (b) b.textContent = CFG.direccion || ''; })();
+function pintarNombre() { document.title = 'Dashboard KPIs' + (CFG.nombre ? ' · ' + CFG.nombre : ''); var a = document.getElementById('hdrNombre'), b = document.getElementById('hdrDireccion'); if (a) a.textContent = (CFG.nombre ? CFG.nombre + ' · ' : '') + 'Dashboard KPIs'; if (b) b.textContent = CFG.direccion || ''; }
+pintarNombre();
+fetch(API_URL + '/config/negocio/publico').then(function (r) { return r.json(); }).then(function (j) { if (j && DatosLocal.aplicar(j.local)) { DatosLocal.guardar(j.local); pintarNombre(); } }).catch(function () {});
 // Session: the control panel's login (same site, sessionStorage 'panelJwt').
 // The period reads need an admin session; other roles get a Spanish 403
 // message, shown as-is. No shared dashboard token is used any more.
@@ -319,7 +321,7 @@ function renderBarberoFiltros(){
     }).join('');
 }
 function cargarBarberosKPI(){
-  fetch(API_URL + '/api/v2/staff?tenant_id=' + encodeURIComponent(CFG.tenantSlug), {headers: getAuthHeaders()})
+  fetch(API_URL + '/api/v2/staff', {headers: getAuthHeaders()})
     .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
     .then(function(json){
       if(!json.ok || !Array.isArray(json.staff)) return;
