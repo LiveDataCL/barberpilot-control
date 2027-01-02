@@ -11922,6 +11922,7 @@ function renderStaffSS(){
       +(puede&&apiConMarca()
         ?'<input class="staff-input svc-dur-in" type="text" inputmode="numeric" value="'+(s.duracion_min?s.duracion_min:'')+'" placeholder="min" title="Duración en minutos: la usan las estimaciones de Sillas" onchange="staffGuardarDuracion(\''+escJsAttr(id)+'\',this.value)" style="max-width:64px;text-align:right"><span class="svc-duracion">min'+(s.duracion_min?'':' · sin duración')+'</span>'
         :'<span class="svc-duracion"'+(puede?' title="La duración se podrá editar cuando se actualice el servidor. Mientras tanto se usa la del catálogo."':'')+'>'+(s.duracion_min?s.duracion_min+' min':'sin duración')+(puede?' <small style="color:var(--text3)">(edición pendiente de actualización del servidor)</small>':'')+'</span>')
+      +(s.reserva_min===undefined?'':'<input class="staff-input svc-res-in" type="text" inputmode="numeric" value="'+(s.reserva_min||'')+'" placeholder="'+(s.duracion_min||'')+'"'+(puede?'':' disabled')+' title="Minutos que ocupa en la agenda al reservarlo. Vacío: lo mismo que su duración" onchange="staffGuardarReserva(\''+escJsAttr(id)+'\',this.value)" style="max-width:64px;text-align:right"><span class="svc-duracion">en reserva</span>')   // undefined: the server does not have it yet
       +(s.activo?'':'<span class="svc-badge">Inactivo</span>')
       +'<button class="staff-action-btn '+(s.activo?'deactivate':'reactivate')+' svc-toggle"'+(puede?'':' disabled')+' onclick="staffCambiarEstadoSvc(\''+escJsAttr(id)+'\')">'+(s.activo?'Desactivar':'Reactivar')+'</button>'
       +'</div>';
@@ -11985,6 +11986,19 @@ function staffGuardarDuracion(id,val,confirmado){
     if(res&&res.status===422&&res.body&&res.body.error==='cambio_magnitud_elevada'){
       if(confirm('La duración cambia un '+res.body.variacion_pct+'% (de '+res.body.duracion_actual+' a '+res.body.duracion_nueva+' min). ¿Es correcto?')) staffGuardarDuracion(id,txt,true);
     }
+  });
+}
+// Minutes a booking of the service takes in the agenda (empty: its duration). Bookings already made keep their hours.
+function staffGuardarReserva(id,val){
+  var s=_svcPorId(id);
+  if(!s){renderStaffSS();return;}
+  var txt=String(val).trim(), antes=(s.reserva_min==null)?null:Number(s.reserva_min);
+  if(txt!==''&&!_svcEsEnteroPositivo(txt)){toast('Los minutos de la reserva deben ser un número entero mayor que 0, o quedar vacíos.');renderStaffSS();return;}
+  var nueva=txt===''?null:parseInt(txt,10), ver=function(v){return v==null?'lo mismo que su duración':v+' min';};
+  if(nueva===antes){renderStaffSS();return;}
+  if(!confirm('¿Cambiar lo que ocupa "'+s.nombre+'" en la agenda al reservarlo?\nAhora: '+ver(antes)+'. Nuevo: '+ver(nueva)+'.\nLas reservas ya hechas no cambian.')){renderStaffSS();return;}
+  _svcEnviar('PATCH','/api/v2/config/servicios/'+encodeURIComponent(id)+'/reserva',{reserva_min:nueva,reserva_actual_esperada:antes},function(j){
+    return j.sin_cambios?'Sin cambios':'Reserva guardada: '+ver(j.reserva_min);
   });
 }
 function staffCambiarEstadoSvc(id){

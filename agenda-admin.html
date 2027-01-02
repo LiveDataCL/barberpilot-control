@@ -388,20 +388,7 @@ button{cursor:pointer}
       <div id="bkSvcFields" style="display:none">
         <div class="fg">
           <label class="flbl">Servicio</label>
-          <select class="fsel" id="bkSvc">
-            <option value="corte">Corte Clásico</option>
-            <option value="barba">Barba</option>
-            <option value="perf_corte">Perfilado de Corte</option>
-            <option value="perf_barba">Perfilado de Barba</option>
-            <option value="perf_cejas">Perfilado de Cejas</option>
-            <option value="corte_barba">Corte + Barba</option>
-            <option value="corte_perfb">Corte + Perfilado de Barba</option>
-            <option value="corte_cejas">Corte + Cejas</option>
-            <option value="barba_cejas">Barba + Cejas</option>
-            <option value="mat_cabello">Matizado Canas Cabello</option>
-            <option value="mat_barba">Matizado Canas Barba</option>
-            <option value="disenos">Diseños</option>
-          </select>
+          <select class="fsel" id="bkSvc"><option value="">Cargando servicios…</option></select>
         </div>
         <div class="fg">
           <label class="flbl">Cliente <span style="font-weight:400;opacity:.5">(opcional)</span></label>
@@ -523,7 +510,8 @@ function cargarBarberos(){
   fetch(API + '/config/negocio/publico?tenant=' + encodeURIComponent(CFG.tenantSlug))
     .then(function(r){return r.json();})
     .then(function(json){
-      if(!json.ok) return;
+      if(!json.ok) { pintarServicios(null); return; }
+      pintarServicios(json.servicios);
       if(json.horario){ aplicarHorarioLocal(json.horario,json.horario_cambios); if(typeof renderView==='function') renderView(); }
       if(Array.isArray(json.barberos)&&json.barberos.length){
         BARBERS=json.barberos.map(function(b){return{id:b.bid,name:b.nombre};});
@@ -531,7 +519,18 @@ function cargarBarberos(){
         json.barberos.forEach(function(b){B_MAP[b.bid]=b.nombre;BID_TO_QID[b.bid]=b.queue_id;});
         renderPills();
       }
-    }).catch(function(){});
+    }).catch(function(){ pintarServicios(null); });
+}
+// Services that can be booked: the shop's own catalog, in its order, by its id. None is written here. reserva_min says that the server books each one
+// with the shop's minutes; without it nothing is offered, because an older server would book every id for half an hour.
+var _svcReserva = null;
+function pintarServicios(lista){
+  var sel=document.getElementById('bkSvc'); if(!sel) return;
+  if(!Array.isArray(lista)){ if(!_svcReserva) sel.innerHTML='<option value="">No se pudieron cargar los servicios</option>'; return; }
+  var antes=sel.value, n=function(s){ return s.orden==null?1e9:Number(s.orden); };
+  _svcReserva=lista.filter(function(s){ return s.reserva_min>0; }).sort(function(a,b){ return n(a)-n(b); });
+  sel.innerHTML=_svcReserva.length?_svcReserva.map(function(s){ return '<option value="'+escHtml(s.servicio_id)+'">'+escHtml(s.nombre_canonico)+'</option>'; }).join(''):'<option value="">No hay servicios para reservar</option>';
+  if(_svcReserva.some(function(s){ return s.servicio_id===antes; })) sel.value=antes;
 }
 cargarBarberos();
 // Shop hours per weekday come from the server (GET /config/negocio/publico → horario, and horario_cambios with the ones that start on a later day); there is no hour in this file.
@@ -975,7 +974,7 @@ async function checkInFromApt(aptId) {
         client_name: a.client_name || 'Cliente',
         phone: a.client_phone || null,
         barber_id: BID_TO_QID[a.bid] || a.bid,
-        service: a.svc_nom || a.service || 'Corte',
+        service: a.svc_nom || a.service || 'Servicio',
         drink: null
       })
     });
@@ -1045,6 +1044,7 @@ function setBlkTipo(tipo) {
 
 function openBlk(bid, dateStr, hi, hf) {
   _editBlkId = null;
+  if (_svcReserva) pintarServicios(_svcReserva); else cargarBarberos();   // drops the text of an older entry left by openSvcEdit; asks again when the list never came
   document.getElementById('bkBid').innerHTML=BARBERS.map(b=>`<option value="${escHtml(b.id)}"${b.id===bid?' selected':''}>${escHtml(b.name)}</option>`).join('');
   document.getElementById('bkFecha').value=dateStr;
   document.getElementById('bkIni').value=hi;
@@ -1081,14 +1081,14 @@ function openSvcEdit(id) {
   setBlkTipo('servicio');
   const svcEl=document.getElementById('bkSvc');
   if (svcEl) {
-    const storedSvc = bl.svc_nom || 'corte';
-    const knownValues = Array.from(svcEl.options).map(o => o.value);
-    if (knownValues.includes(storedSvc)) {
-      svcEl.value = storedSvc;
-    } else {
+    const storedSvc = bl.svc_nom || '';
+    const igual = Array.from(svcEl.options).find(o => o.value && (o.value === storedSvc || o.textContent === storedSvc));
+    if (igual) {
+      svcEl.value = igual.value;
+    } else if (storedSvc) {
       // Pre-existing entry stored under the old free-text catalog (e.g.
-      // "Corte + Barba + Black Mask") that has no equivalent in the real
-      // svc_id catalog now used for new servicio bookings. Inject a
+      // "Corte + Barba + Black Mask") that has no equivalent in the shop's
+      // catalog now used for new servicio bookings. Inject a
       // matching option so editing shows the true stored value instead of
       // silently defaulting to whatever option happens to be first —
       // re-saving without touching this field round-trips the same text.
@@ -1166,6 +1166,7 @@ async function submitBlock() {
   // nothing to migrate them to. 'Bloqueo' mode is untouched either way.
   if (_blkTipo==='servicio' && !_editBlkId) {
     const svc_id = document.getElementById('bkSvc').value;
+    if (!svc_id) { showToast('La lista de servicios no está disponible. Recarga la página.','err'); return; }
     const client_name = document.getElementById('bkCliente').value.trim() || 'Cliente';
     const client_phone = document.getElementById('bkPhone').value.trim();
     if (!client_phone) { showToast('Teléfono requerido','err'); return; }
