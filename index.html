@@ -843,10 +843,10 @@
         </div>
         <div style="margin-top:14px;padding-top:12px;border-top:1px solid #e6e1d6;">
           <div style="font-weight:700;margin-bottom:4px;">Vencimiento del modo desarrollador</div>
-          <div class="muted" style="font-size:0.9rem;margin-bottom:8px;">Fecha y hora en hora de Chile (America/Santiago). El panel avisa 7 días y 2 días antes, y pone en rojo cuando vence. Cada cambio queda registrado.</div>
+          <div class="muted" style="font-size:0.9rem;margin-bottom:8px;">Fecha y hora en <span id="tvVenceZona">hora del local</span>. El panel avisa 7 días y 2 días antes, y pone en rojo cuando vence. Cada cambio queda registrado.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <select id="tvVenceDisp" aria-label="TV" style="padding:9px;font-size:1rem;min-width:200px;"></select>
-            <input id="tvVenceFecha" type="datetime-local" aria-label="Fecha y hora de vencimiento (hora de Chile)" style="padding:9px;font-size:1rem;">
+            <input id="tvVenceFecha" type="datetime-local" aria-label="Fecha y hora de vencimiento" style="padding:9px;font-size:1rem;">
             <button type="button" onclick="vencGuardar()" style="padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;">Guardar vencimiento</button>
             <button type="button" onclick="vencDeshacer()" style="padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;">Deshacer último cambio</button>
             <button type="button" onclick="vencQuitar()" style="padding:9px 14px;font-size:0.95rem;border-radius:10px;border:2px solid #c9c3b6;background:#fff;color:#1a1916;cursor:pointer;">Quitar fecha</button>
@@ -5300,27 +5300,36 @@ function tvEntrar(){
 }
 function tvMensaje(txt){ var a=document.getElementById('tvAviso'); a.textContent=txt||''; }
 // ── Vencimiento del modo desarrollador de cada TV ─────────────────────────────
-// Solo el administrador cambia la fecha; administrador y encargado la ven. La hora que se escribe es la de Chile
-// (America/Santiago). El servidor guarda la fecha en UTC y audita cada cambio con el valor anterior.
+// Solo el administrador cambia la fecha; administrador y encargado la ven. La hora que se escribe es la del local
+// (timeZone de config.js). El servidor guarda la fecha en UTC y audita cada cambio con el valor anterior.
 var VENCE_AVISO_DIAS=7, VENCE_URGENTE_DIAS=2;
 var VENCE_ERR={vence_en_el_pasado:'la fecha ya pasó',vence_fuera_de_rango:'más de 120 días: revisa el año',vence_invalido:'fecha inválida',dispositivo_no_encontrado:'la TV no existe',id_invalido:'TV inválida'};
 var VENCE_ORDEN={vencida:0,urgente:1,aviso:2,sin:3,ok:4};
 var VENCE_COLOR={vencida:'background:#b3261e;color:#fff;',urgente:'background:#b3261e;color:#fff;',aviso:'background:#f2b84b;color:#1a1916;',sin:'background:#fff3cd;color:#5a4300;',ok:'background:#eef6ef;color:#1a1916;'};
 var _vencTimer=null;
+// Cómo se llama la hora de este local ("hora de Chile"), según su zona horaria en config.js. Si el navegador no sabe el nombre: "hora del local".
+function vencZona(){
+  try{
+    var p=new Intl.DateTimeFormat('es',{timeZone:BP_TZ,timeZoneName:'longGeneric'}).formatToParts(new Date()).filter(function(x){ return x.type==='timeZoneName'; })[0];
+    if(p&&/^hora /.test(p.value)) return p.value;
+  }catch(e){}
+  return 'hora del local';
+}
+document.addEventListener('DOMContentLoaded',function(){ var z=document.getElementById('tvVenceZona'); if(z) z.textContent=vencZona()+' ('+BP_TZ+')'; });
 function vencRol(){ var r=tvRolActual(); return (r==='admin'||r==='encargado')?r:''; }
 function vencFmt(iso){ return new Date(iso).toLocaleString(BP_LOCALE,{timeZone:BP_TZ,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); }
-// Reloj de pared de Chile en un instante, como milisegundos UTC (para calcular el desfase).
-function vencPartesChile(t){
+// Reloj de pared del local en un instante, como milisegundos UTC (para calcular el desfase).
+function vencPartesLocal(t){
   var p=new Intl.DateTimeFormat('en-US',{timeZone:BP_TZ,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(t)), o={};
   p.forEach(function(x){ o[x.type]=x.value; });
   return Date.UTC(+o.year,+o.month-1,+o.day,+o.hour,+o.minute,+o.second);
 }
-// 'YYYY-MM-DDTHH:mm' en hora de Chile -> ISO UTC. Devuelve null si el texto no es una fecha y hora.
-function vencChileAIso(local){
+// 'YYYY-MM-DDTHH:mm' en la hora del local -> ISO UTC. Devuelve null si el texto no es una fecha y hora.
+function vencLocalAIso(local){
   var m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local||''); if(!m) return null;
   var wall=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);
-  var t1=wall-(vencPartesChile(wall)-wall);
-  var t2=wall-(vencPartesChile(t1)-t1);
+  var t1=wall-(vencPartesLocal(wall)-wall);
+  var t2=wall-(vencPartesLocal(t1)-t1);
   if(!isFinite(t2)) return null;
   return new Date(t2).toISOString();
 }
@@ -5328,7 +5337,7 @@ function vencChileAIso(local){
 // El tiempo restante lo calcula el SERVIDOR (dev_mode_restante_s) en el momento de la lectura; el panel solo
 // descuenta lo que pasó desde que llegó la respuesta. Así no depende del reloj del equipo que mira el panel.
 function vencMarcar(lista){ var t=Date.now(); (lista||[]).forEach(function(d){ d._recibido=t; }); }
-// Fecha en hora de Chile, formato dd-mm-aaaa, hh:mm (ejemplo: 15-01-2027, 05:00).
+// Fecha en la hora del local, formato dd-mm-aaaa, hh:mm (ejemplo: 15-01-2027, 05:00).
 function vencFmtCorto(iso){
   var p=new Intl.DateTimeFormat('en-GB',{timeZone:BP_TZ,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(iso)), o={};
   p.forEach(function(x){ o[x.type]=x.value; });
@@ -5406,9 +5415,9 @@ function vencEnviar(id,valor,etiqueta){
 }
 function vencGuardar(){
   var d=vencSel(); if(!d){ vencMsg('No hay TV seleccionada.'); return; }
-  var iso=vencChileAIso(document.getElementById('tvVenceFecha').value);
-  if(!iso){ vencMsg('Escribe la fecha y la hora (hora de Chile).'); return; }
-  if(!confirm('¿Guardar el vencimiento del modo desarrollador de "'+d.nombre+'" para el '+vencFmt(iso)+' (hora de Chile)?')) return;
+  var iso=vencLocalAIso(document.getElementById('tvVenceFecha').value);
+  if(!iso){ vencMsg('Escribe la fecha y la hora ('+vencZona()+').'); return; }
+  if(!confirm('¿Guardar el vencimiento del modo desarrollador de "'+d.nombre+'" para el '+vencFmt(iso)+' ('+vencZona()+')?')) return;
   vencEnviar(d.id,iso,d.nombre+' · vence el '+vencFmt(iso));
 }
 function vencDeshacer(){
