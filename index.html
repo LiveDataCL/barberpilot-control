@@ -1540,12 +1540,12 @@
               <div class="staff-note" style="margin:-4px 0 8px">Cómo debe sonar un nombre en la voz. No cambia cómo se escribe en pantalla.</div>
               <div id="pronLista"></div>
               <div id="pronForm" style="display:none;margin-top:10px;flex-wrap:wrap;gap:8px">
-                <input id="pronEscrito" type="text" placeholder="Nombre escrito (ej. Steven)" style="padding:6px 8px;font-size:13px">
+                <input id="pronEscrito" type="text" placeholder="Nombre escrito (ej. Yonatan)" style="padding:6px 8px;font-size:13px">
                 <input id="pronSuena" type="text" placeholder="Cómo debe sonar (ej. Estíven)" style="padding:6px 8px;font-size:13px">
                 <button onclick="guardarPron()">Guardar</button>
               </div>
               <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-                <input id="pronPrueba" type="text" placeholder="Frase de prueba (ej. Steven te está esperando.)" style="padding:6px 8px;font-size:13px;min-width:260px">
+                <input id="pronPrueba" type="text" placeholder="Frase de prueba (ej. Yonatan te está esperando.)" style="padding:6px 8px;font-size:13px;min-width:260px">
                 <button onclick="escucharPronPrueba()">▶ Escuchar</button>
               </div>
             </div>
@@ -1831,6 +1831,7 @@
 <div class="alerta-stack" id="alertaStack"></div>
 
 <script src="config.js"></script>
+<script src="datos-local.js"></script>
 <script src="apariencia.js"></script>
 <script src="diseno-v2.js"></script>
 <script src="texto-seguro.js"></script>
@@ -1846,7 +1847,7 @@
 <script>
 // ═══ DEPLOYMENT CONFIG (config.js): API URL, business name, address, locale, time zone. One file per deployment; nothing of another business is a default in this code.
 var BP = window.BP_CONFIG;
-if (!BP || !BP.apiUrl || !BP.nombre || !BP.locale || !BP.timeZone || !BP.codigoPais || !BP.telLocalMax) { document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px">Falta la configuración de este negocio (config.js). Avisa a quien instaló el sistema.</p>'; throw new Error('config.js ausente o incompleto'); }
+if (!BP || !BP.apiUrl || !BP.locale || !BP.timeZone || !BP.codigoPais || !BP.telLocalMax) { document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px">Falta la configuración de este negocio (config.js). Avisa a quien instaló el sistema.</p>'; throw new Error('config.js ausente o incompleto'); }
 var BP_TZ = BP.timeZone;   // BP_LOCALE: defined once, in reportes-api.js (loaded before this script)
 // Agenda (agenda-admin.html) exists only where config.js says agenda: true; without the key its tab and header link stay hidden and nothing opens it
 var AGENDA_ON = (BP.agenda === true);
@@ -2068,12 +2069,12 @@ var BB=[];
 var BEBIDAS_DISPONIBLES=[];
 function cargarConfigDesdeServidor(){
   var apiBase=BP.apiUrl;
-  fetch(apiBase+'/config/negocio/publico?tenant='+encodeURIComponent(BP.tenantSlug||'saulfino'))
+  fetch(apiBase+'/config/negocio/publico')
     .then(function(r){return r.json();})
     .then(function(json){
       if(!json.ok) return;
       Apariencia.recibir(json.apariencia);   // the logo and the colours (apariencia.js); an older server does not send them and config.js stays
-      recibirDatosLocal(json.local);   // the shop's name and address (datos-local-panel.js); an older server does not send them and config.js stays
+      recibirDatosLocal(json.local);   // the shop's name and address (datos-local-panel.js); an older server does not send them
       // Services and prices are not read from here: every screen uses the catalog module below (GET /api/v2/config/servicios).
       if(Array.isArray(json.barberos)&&json.barberos.length){
         // Merge, never replace — this response is active-only (same shape
@@ -2978,7 +2979,7 @@ function showTabById(id){
 // localStorage (try/catch). Sin dato guardado o sin localStorage = cerrado.
 // Movil (<=900px): cajon. No se guarda; cierra con el fondo, Escape o al elegir una opcion del panel.
 // Los iconos del rail no abren el panel. Con el panel abierto llevan a su seccion; cerrado, no hacen nada.
-var PL_OPEN_KEY='bp_sidebar_open_saulfino';
+var PL_OPEN_KEY='bp_sidebar_open';
 var PL_DESKTOP_MQ=window.matchMedia('(min-width:901px)');
 function plEsDesktop(){ return PL_DESKTOP_MQ.matches; }
 function plEstaAbierto(){ var l=document.querySelector('.layout'); return !!(l&&l.classList.contains('pl-open')); }
@@ -9900,7 +9901,7 @@ function reproducirPron(texto){
 }
 function escucharPron(escrito){ reproducirPron(escrito + ' te está esperando.'); }
 function escucharPronPrueba(){
-  var t = (document.getElementById('pronPrueba').value || '').trim() || 'Steven te está esperando.';
+  var t = (document.getElementById('pronPrueba').value || '').trim() || 'Tu barbero te está esperando.';
   reproducirPron(t);
 }
 function guardarPron(){
@@ -9987,7 +9988,7 @@ function audioLlSiguiente(){
   if (AUDIO_LL.sonando || !AUDIO_LL.cola.length || !audioLlActivo()) return;
   var id = AUDIO_LL.cola.shift(); AUDIO_LL.sonando = true;
   var limite = setTimeout(function(){ AUDIO_LL.sonando = false; audioLlSiguiente(); }, 20000);   // never stuck
-  // The Brave extension (Salón Men · Llamados) ducks the music while the call plays: it needs the start and the end.
+  // The Brave extension (Llamados) ducks the music while the call plays: it needs the start and the end.
   window.postMessage({ sm: 'llamado', estado: 'inicio', id: id, duracion_ms: 8000 }, location.origin);
   var fin = function(){ clearTimeout(limite); AUDIO_LL.sonando = false; window.postMessage({ sm: 'llamado', estado: 'fin', id: id }, location.origin); audioLlSiguiente(); };
   reproducirLl(silencioUrl(), 1000, function(){
@@ -11489,7 +11490,7 @@ function staffSubmitNewBarber(){
   if(!name||!bid){toast('Completa nombre y bid');return;}
   // PIN is optional — an empty PIN leaves pin_hash NULL server-side, routing
   // the new hire to the existing "create your own PIN" flow on first login
-  // (same mechanism already in production for Steven). Only validate the
+  // (same mechanism already in production). Only validate the
   // format if one was actually typed.
   if(pin&&!/^\d{4,6}$/.test(pin)){toast('PIN debe ser 4-6 dígitos numéricos');return;}
   if(!/^[a-z0-9_-]+$/.test(bid)){toast('bid: solo letras, números, guiones');return;}
@@ -12453,7 +12454,7 @@ function buildClientesBarberoFilters(){
   if(!BB||!BB.length)return; // BB loads async; nothing to show yet
   // ALL staff, not active-only — this filters client HISTORY (último
   // barbero), and a client's last visit may have been with someone now
-  // inactive (e.g. Emerson). Safe to rely on BB holding the full roster
+  // inactive. Safe to rely on BB holding the full roster
   // here: the Clientes tab already requires a panel login to show anything
   // (see the jwt check in renderClientesPanel below), and that login is
   // exactly what triggers staffRefreshFromAPI() to populate BB with

@@ -2,7 +2,7 @@
    without that attribute no rule in this file matches anything (the @font-face rules only declare files; nothing requests them).
    Source of truth for the token values: barberpilot-tests/review/diseno/v2/tokens.css. Tenants override ONLY the --brand-* group. */
 /* BarberPilot panel tokens, Phase 2. The PLATFORM DEFAULT is the neutral "BarberPilot" theme defined here.
-   A tenant (for example SALÓN MEN) overrides ONLY the --brand-* group, from its tenant config (themes.json in this mockup;
+   A tenant overrides ONLY the --brand-* group, from its tenant config (themes.json in this mockup;
    applyTenantTheme() in the real panel). Components read only layer-2 tokens, never raw values.
    Layer 1  raw palette: the only place hex values exist.
    Layer 2  semantic tokens. Layer 3 (tenant) = the --brand-* overrides.

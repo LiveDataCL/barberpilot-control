@@ -57,7 +57,7 @@ test('the classic design only gets the initials; the agenda in its frame follows
 });
 
 test('the pages load it between config.js and the design, and no page writes a shop\'s initials', () => {
-  for (const p of ['index.html', 'agenda-admin.html']) assert.match(leer(p), /<script src="config\.js"><\/script>\s*<script src="apariencia\.js"><\/script>\s*<script src="diseno-v2\.js"><\/script>/);
+  for (const p of ['index.html', 'agenda-admin.html']) assert.match(leer(p), /<script src="config\.js"><\/script>\s*<script src="datos-local\.js"><\/script>\s*<script src="apariencia\.js"><\/script>\s*<script src="diseno-v2\.js"><\/script>/);
   for (const p of ['index.html', 'agenda-admin.html', 'dashboard_kpis_barberia.html']) { assert.match(leer(p), /src="apariencia\.js"/); assert.doesNotMatch(leer(p), /class="hdr-logo"[^>]*>[A-Z]/); }
   for (const f of ['apariencia.js', 'apariencia-panel.js']) assert.doesNotMatch(leer(f), /0E3B2E|C98A4B|salonmen|Sal[oó]n Men/i);
 });

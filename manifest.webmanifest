@@ -1,7 +1,7 @@
 {
-  "name": "Salón Men · Panel",
-  "short_name": "Salón Men",
-  "description": "Panel de control de Salón Men",
+  "name": "BarberPilot · Panel",
+  "short_name": "Panel",
+  "description": "Panel de control de la barbería",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -9,6 +9,6 @@
   "theme_color": "#1a1916",
   "lang": "es-CL",
   "icons": [
-    { "src": "brand/monograma-salonmen.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "brand/icono-panel.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }

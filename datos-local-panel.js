@@ -1,8 +1,7 @@
 // Administración → Datos del local: the name, the address and the web page that every text of this shop uses (GET/PUT /api/v2/datos-local).
-// The server joins the address in the order each screen needs and sends it in GET /config/negocio/publico → local; here it replaces the copy of config.js,
+// The server joins the address in the order each screen needs and sends it in GET /config/negocio/publico → local; here it goes into every screen,
 // so tickets, PDFs and WhatsApp texts follow what was saved. The last one received is kept in this browser for a day without internet.
 // Hidden while the server does not have it, or for anyone who is not the administrator.
-var DL_COPIA='bp_datos_local';
 var DL_CAMPOS=[
   ['nombre','Nombre del local',60,'En los tickets, los PDF, WhatsApp, el club y los permisos que aceptan los clientes'],
   ['nombre_corto','Nombre corto',30,'En el ticket y en la tarjeta del club. Vacío: se usa el nombre'],
@@ -13,25 +12,15 @@ var DL_CAMPOS=[
   ['sitio_url','Página web',120,'La de reservas, con https://. Va en los mensajes de agradecimiento']
 ];
 var _dlDatos=null;   // what the server has: {datos, textos, version}
-// local = the server's texts. Without an address saved there, config.js keeps the one it has.
-function aplicarDatosLocal(l){
-  if(!window.BP_CONFIG||!l||!l.nombre) return false;
-  BP_CONFIG.nombre=l.nombre; BP_CONFIG.nombreCorto=l.nombre_corto||l.nombre; BP_CONFIG.ticketNombre=BP_CONFIG.nombreCorto;
-  if(l.guardado===true){
-    BP_CONFIG.local=l.local||''; BP_CONFIG.lugar=l.donde||l.nombre; BP_CONFIG.direccion=l.direccion||''; BP_CONFIG.direccionLarga=l.direccion_larga||'';
-    BP_CONFIG.ticketLineas=Array.isArray(l.ticket_lineas)?l.ticket_lineas:[]; BP_CONFIG.ticketCorto=l.ticket_corto||''; BP_CONFIG.reservaUrl=/^https:\/\//.test(l.sitio_url||'')?l.sitio_url:'';
-  }
-  pintarDatosLocal();
-  return true;
-}
+// The texts go into BP_CONFIG through datos-local.js, which the three pages of the panel load.
+function aplicarDatosLocal(l){ if(!DatosLocal.aplicar(l)) return false; pintarDatosLocal(); return true; }
 function pintarDatosLocal(){
-  if(!window.BP_CONFIG||!BP_CONFIG.nombre) return;   // without config.js the page says so by itself
+  if(!window.BP_CONFIG||!BP_CONFIG.nombre) return;   // the first time in this browser, until the server answers
   document.title=BP_CONFIG.nombre+' · Panel';
   var t={hdrTitle:BP_CONFIG.nombre, hdrSub:'Sistema de Control'+(BP_CONFIG.local?' · '+BP_CONFIG.local:''), plcTit:BP_CONFIG.nombre+' · Panel', plcSub:BP_CONFIG.nombre+' · Acceso de panel'};
   for(var id in t){ var e=document.getElementById(id); if(e&&e.textContent!==t[id]) e.textContent=t[id]; }
 }
-function recibirDatosLocal(l){ if(aplicarDatosLocal(l)){ try{ localStorage.setItem(DL_COPIA,JSON.stringify(l)); }catch(e){} } }
-(function(){ var l=null; try{ l=JSON.parse(localStorage.getItem(DL_COPIA)||'null'); }catch(e){} aplicarDatosLocal(l); })();
+function recibirDatosLocal(l){ if(aplicarDatosLocal(l)) DatosLocal.guardar(l); }
 document.addEventListener('DOMContentLoaded',pintarDatosLocal);
 
 function renderStaffDatosLocal(){
