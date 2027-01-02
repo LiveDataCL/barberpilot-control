@@ -1233,6 +1233,7 @@
           <button type="button" data-ir="admSecServ" onclick="admIr('admSecServ')">Servicios</button>
           <button type="button" data-ir="admSecMeta" onclick="admIr('admSecMeta')">Meta mensual</button>
           <button type="button" data-ir="admSecDnl" id="admIrDnl" style="display:none" onclick="admIr('admSecDnl')">Feriados y cierres</button>
+          <button type="button" data-ir="admSecCp" id="admIrCp" style="display:none" onclick="admIr('admSecCp')">Cuentas</button>
           <button type="button" data-ir="admSecCom" onclick="admIr('admSecCom')">Comisiones</button>
           <button type="button" data-ir="admSecProds" onclick="admIr('admSecProds')">Productos</button>
           <button type="button" data-ir="admSecAmen" onclick="admIr('admSecAmen')">Amenities</button>
@@ -1483,6 +1484,15 @@
                 <span class="staff-note">Los días que el local no abre</span>
               </div>
               <div id="staffDnl"></div>
+            </div>
+
+            <!-- Cuentas para transferencias (cuentas-pago-panel.js; solo admin y con su contraseña, el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
+            <div class="s1-29" id="admSecCp" style="display:none;margin-bottom:18px">
+              <div class="staff-section-hdr">
+                <span>Cuentas para transferencias</span>
+                <span class="staff-note">Las que ven los clientes para pagar</span>
+              </div>
+              <div id="staffCp"></div>
             </div>
 
             <!-- Impresión de tickets (solo admin; el servidor también lo exige). Oculto si el servidor todavía no lo tiene. -->
@@ -1797,6 +1807,7 @@
 <script src="conducta-diaria.js"></script>
 <script src="consumibles-panel.js"></script>
 <script src="dias-no-laborables-panel.js"></script>
+<script src="cuentas-pago-panel.js"></script>
 <script src="evaluacion-individual.js"></script>
 <script>
 // ═══ DEPLOYMENT CONFIG (config.js): API URL, business name, address, locale, time zone. One file per deployment; nothing of another business is a default in this code.
@@ -11485,6 +11496,7 @@ function renderStaffPanel(){
   renderSeguro('staffCons', renderStaffConsumibles, renderStaffConsumibles);
   renderSeguro('staffImpresion', renderStaffImpresion, renderStaffImpresion);
   renderSeguro('staffDnl', renderStaffDiasNoLaborables, renderStaffDiasNoLaborables);
+  renderSeguro('staffCp', renderStaffCuentasPago, renderStaffCuentasPago);
 }
 
 // ── Administración: Impresión de tickets (GET/PATCH /api/v2/impresion/config, PATCH /api/v2/impresion/barberos/:bid) ──
