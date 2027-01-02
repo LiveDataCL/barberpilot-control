@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Salón Men · Datos para Transferencia</title>
+<title>Datos para Transferencia</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -255,9 +255,9 @@
   <div class="wrap">
 
     <div class="brand">
-      <div class="monogram">SM</div>
-      <div class="wordmark">Salón Men
-        <small>Galería Santiago Centro</small>
+      <div class="monogram" id="siglas"></div>
+      <div class="wordmark"><span id="nombreLocal"></span>
+        <small id="lugarLocal"></small>
       </div>
     </div>
 
@@ -279,6 +279,17 @@
 // The accounts of this business come from its own server (Administración → Cuentas para transferencias). None is written here and none is kept in the
 // browser: an old copy could send a payment to an account that is no longer the right one.
 const CFG = window.BP_CONFIG || {};
+// Whose page this is: the name comes from config.js until the server answers; the place only from the server (Administración → Datos del local).
+function pintarLocal(l){
+  if(!l || !l.nombre) return;
+  const letras = String(l.nombre_corto || l.nombre).trim().split(/\s+/).slice(0, 2).map(p => p[0].toUpperCase()).join("");
+  document.title = l.nombre + " · Datos para Transferencia";
+  document.getElementById("siglas").textContent = letras;
+  document.getElementById("nombreLocal").textContent = l.nombre;
+  document.getElementById("lugarLocal").textContent = l.lugar || "";
+}
+pintarLocal({nombre: CFG.nombre, nombre_corto: CFG.nombreCorto});
+fetch(CFG.apiUrl + "/config/negocio/publico?tenant=" + encodeURIComponent(CFG.tenantSlug || "saulfino")).then(r => r.json()).then(j => pintarLocal(j.local)).catch(() => {});
 // What is shown: a long number in groups of three; what is copied is always the number as it was saved.
 const legible = (v) => /^\d{7,}$/.test(v) ? v.replace(/\B(?=(\d{3})+$)/g, " ") : v;
 function siglas(c){
