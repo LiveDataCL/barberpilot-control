@@ -229,6 +229,7 @@
       if (logo) { try { root.style.setProperty('--ds-logo', 'url("' + new URL(logo, location.href).href + '")'); } catch (e) {} }
       if (pantallas.length) root.setAttribute('data-diseno-pantallas', pantallas.join(' '));
       root.setAttribute('data-diseno', 'v2'); try { if (window.parent !== window) root.classList.add('ds-embedded'); } catch (e) {} done('v2', ''); iconos(pantallas);
+      if (window.Apariencia) window.Apariencia.pintar();                  // the logo saved in the panel, or the initials (apariencia.js)
     })
     .catch(function (e) { if (link && link.parentNode) link.parentNode.removeChild(link); done('clasico', e && e.message ? e.message : 'error'); });
   // overall guard: if neither branch settled (a stalled stylesheet request), the page simply stays as it is
