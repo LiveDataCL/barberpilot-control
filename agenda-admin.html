@@ -523,7 +523,7 @@ function cargarBarberos(){
     .then(function(r){return r.json();})
     .then(function(json){
       if(!json.ok) return;
-      if(json.horario){ aplicarHorarioLocal(json.horario); if(typeof renderView==='function') renderView(); }
+      if(json.horario){ aplicarHorarioLocal(json.horario,json.horario_cambios); if(typeof renderView==='function') renderView(); }
       if(Array.isArray(json.barberos)&&json.barberos.length){
         BARBERS=json.barberos.map(function(b){return{id:b.bid,name:b.nombre};});
         B_MAP={}; BID_TO_QID={};
@@ -533,13 +533,14 @@ function cargarBarberos(){
     }).catch(function(){});
 }
 cargarBarberos();
-// Shop hours per weekday come from the server (GET /config/negocio/publico → horario); there is no hour in this file.
+// Shop hours per weekday come from the server (GET /config/negocio/publico → horario, and horario_cambios with the ones that start on a later day); there is no hour in this file.
 // Until they load (or if the server has none) every day shows as closed: fail closed, never a guessed schedule.
 let SCHED = {};
-function aplicarHorarioLocal(h){
-  var n={};
-  Object.keys(h||{}).forEach(function(d){ var x=h[d]; n[d]=(x&&x.open&&x.close)?{o:x.open,c:x.close}:null; });
-  SCHED=n;
+let SCHED_CAMBIOS = [];   // [{desde:'AAAA-MM-DD', dias}] oldest first; none = the same hours every week
+function aplicarHorarioLocal(h,cambios){
+  var conv=function(dias){ var n={}; Object.keys(dias||{}).forEach(function(d){ var x=dias[d]; n[d]=(x&&x.open&&x.close)?{o:x.open,c:x.close}:null; }); return n; };
+  SCHED=conv(h);
+  SCHED_CAMBIOS=(Array.isArray(cambios)?cambios:[]).map(function(c){ return {desde:c.desde,dias:conv(c.dias)}; });
 }
 const DAYS  = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 const MONS  = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -568,9 +569,11 @@ const fromMin= m => `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).
 const fmtD   = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const addD   = (d,n) => { const r=new Date(d); r.setDate(r.getDate()+n); return r; };
 const peso   = n => '$'+Number(n||0).toLocaleString('es-CL');
-const sched  = d => SCHED[d.getDay()]||null;
+const sched  = d => { const f=fmtD(d), c=SCHED_CAMBIOS.filter(x=>x.desde<=f).pop(); return (c?c.dias:SCHED)[d.getDay()]||null; };
 const ds     = ()  => fmtD(cur);
 
+// Monday to Saturday, and the Sunday of a week in which the shop opens on Sunday.
+function weekDays(ws) { return Array.from({length:7},(_,i)=>addD(ws,i)).filter((d,i)=>i<6||sched(d)); }
 function weekStart(d) {
   const r=new Date(d), dow=r.getDay();
   r.setDate(r.getDate()+(dow===0?-6:1-dow));
@@ -652,7 +655,7 @@ async function refresh() {
     } else {
       const ws=weekStart(cur);
       weekData={};
-      await Promise.all(Array.from({length:6},(_,i)=>addD(ws,i)).map(async d=>{
+      await Promise.all(weekDays(ws).map(async d=>{
         const k=fmtD(d);
         const [a,b]=await Promise.all([fetchDay(k),fetchBlocked(k)]);
         weekData[k]={a,b};
@@ -695,7 +698,7 @@ function renderDay() {
   updateSum(apts);
   const sc=sched(cur);
   if(!sc) {
-    document.getElementById('calContent').innerHTML=`<div class="closed-msg"><div class="closed-ico">🔒</div><div class="closed-txt">Cerrado — Domingo</div></div>`;
+    document.getElementById('calContent').innerHTML=`<div class="closed-msg"><div class="closed-ico">🔒</div><div class="closed-txt">Cerrado — ${DAYS[cur.getDay()]}</div></div>`;
     document.getElementById('mobNav').style.display='none';
     return;
   }
@@ -845,7 +848,7 @@ function mbNext() { mbIdx=(mbIdx+1)%BARBERS.length; renderDay(); }
 function renderWeek() {
   document.getElementById('mobNav').style.display='none';
   const ws=weekStart(cur);
-  const days=Array.from({length:6},(_,i)=>addD(ws,i));
+  const days=weekDays(ws);
   const todayStr=fmtD(new Date());
   const visBs=filter==='todos'?BARBERS:BARBERS.filter(b=>b.id===filter);
   const allApts=Object.values(weekData).flatMap(d=>d.a||[]);
